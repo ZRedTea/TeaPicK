@@ -8,6 +8,8 @@ import time
 import threading
 from bs4 import BeautifulSoup
 
+REQUEST_TIMEOUT_SECONDS = 15
+
 class SelectModule:
     def __init__(self,  session : Session, courseList : list, interval = 1):
         self.logger = LogManager("抢课模块")
@@ -69,7 +71,12 @@ class SelectModule:
                 if elapsed < self.interval:
                     time.sleep(self.interval - elapsed)
                 self.lasttime = time.time()
-            response = self.session.post(self.url, data=data, params=params)
+            response = self.session.post(
+                self.url,
+                data=data,
+                params=params,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
             # print(response.text)
             result = self.isSuccess(response)
             if result == 400 or result == 404:

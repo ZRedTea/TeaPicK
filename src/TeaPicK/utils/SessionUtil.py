@@ -3,6 +3,8 @@ from requests import Session
 
 from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 
+REQUEST_TIMEOUT_SECONDS = 15
+
 class SessionUtil:
     """
     [工具类]
@@ -36,6 +38,6 @@ class SessionUtil:
         # print(session.cookies)
         # response = requests.get(url)
         # print(response.cookies)
-        response = session.get(url)
+        response = session.get(url, timeout=REQUEST_TIMEOUT_SECONDS)
         session.cookies = response.cookies
         return session

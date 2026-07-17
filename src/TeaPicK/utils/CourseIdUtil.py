@@ -7,6 +7,8 @@ from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 
 from src.TeaPicK.models.CourseModel import CourseModel
 
+REQUEST_TIMEOUT_SECONDS = 15
+
 class CourseIdUtil:
 
     # AI太好用了你们知道吗 正则表达式太好用了你们知道吗
@@ -53,7 +55,7 @@ class CourseIdUtil:
             "profileId": profileId,
         }
         print (url)
-        response = ThisSession.get(url, params=params)
+        response = ThisSession.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
         with open("course_data.action", "w", encoding="utf-8") as f:
             f.write(response.text)
             f.close()

@@ -30,9 +30,4 @@ class CourseModule:
             course.setCourseId(id)
             self.logger.info(f"已获取: {course.getCourseName()}({course.getCourseNo()}) : {course.getCourseId()}")
 
-
         return courseList
-
-
-
-

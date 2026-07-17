@@ -3,6 +3,7 @@ class CourseModel:
         self.courseName = courseName
         self.courseNo = courseNo
         self.courseId = None
+        self.groupId = None
 
         self.isSelected = False
 
@@ -25,6 +26,12 @@ class CourseModel:
         return self.courseId
     def setCourseId(self, courseId):
         self.courseId = courseId
+
+    def getGroupId(self):
+        return self.groupId
+
+    def setGroupId(self, groupId):
+        self.groupId = groupId
 
 
     def __str__(self):

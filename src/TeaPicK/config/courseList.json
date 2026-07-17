@@ -1,12 +1,12 @@
 {
     "course": {
-        "course1": {
-            "courseName": "嵌入式系统与应用",
-            "courseNo": "25262.28120190-3.01"
-        },
-        "course2": {
-            "courseName": "你的课程名",
-            "courseNo": "你的课程代码"
-        }
+		"course1": {
+			"courseName": "信息检索",
+			"courseNo": "26271.28120030-1.08"
+		},
+		"course2": {
+			"courseName": "网络与信息安全",
+			"courseNo": "26271.28120080-2.11"
+		}
     }
 }
