@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 REQUEST_TIMEOUT_SECONDS = 15
 
 class SelectModule:
-    def __init__(self,  session : Session, courseList : list, interval = 1):
+    def __init__(self, session: Session, courseList: list, interval=1, stop_event=None, status_callback=None):
         self.logger = LogManager("抢课模块")
         self.logger.info("正在初始化...")
         self.session = session
@@ -24,10 +24,16 @@ class SelectModule:
         self.interval = interval
         self.timelock = threading.Lock()
         self.lasttime = time.time()
+        self.stop_event = stop_event or threading.Event()
+        self.status_callback = status_callback
 
         self.logger.debug("session信息如下:\n" + str(self.session.headers) + "\n" + str(self.session.cookies))
 
         self.logger.info("初始化完成")
+
+    def _update_course_status(self, course, status):
+        if self.status_callback is not None:
+            self.status_callback(course, status)
 
 
     def isSuccess(self, response):
@@ -64,6 +70,7 @@ class SelectModule:
         }
 
         try:
+            self._update_course_status(course, "selecting")
             self.logger.info(f"第 {retry_count} 次尝试选课 {course.getCourseName()}")
 
             with self.timelock:
@@ -95,15 +102,18 @@ class SelectModule:
 
 
     def worker(self):
-        while not len(self.courseList) <= 0:
+        while not self.stop_event.is_set() and not len(self.courseList) <= 0:
             course = self.courseList.pop()
             status = self.SelectMethod(course)
             if status:
+                self._update_course_status(course, "success")
                 self.logger.compe(f"{course} 抢课成功")
             else:
+                self._update_course_status(course, "retrying")
                 self.logger.info(f"{course} 抢课失败，正在重试")
-                self.courseList.append(course)
-                time.sleep(self.interval)
+                if not self.stop_event.is_set():
+                    self.courseList.append(course)
+                    time.sleep(self.interval)
 
     def selectStart(self):
         threads = []

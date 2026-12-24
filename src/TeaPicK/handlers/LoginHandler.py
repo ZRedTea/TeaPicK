@@ -18,7 +18,10 @@ from selenium.webdriver.edge.options import Options as EdgeOptions
 import requests
 import json
 import os
+import shutil
 import sys
+import tempfile
+from pathlib import Path
 
 from src.TeaPicK.managers.LogManager import LogManager
 
@@ -29,8 +32,25 @@ class LoginHandler:
         self.browser_type = browser_type.lower()
         self.driver = None
         self.session = None
+        self.user_data_dir = None
 
         self.path = os.path.dirname(sys.executable)
+
+    @staticmethod
+    def _find_local_driver(driver_name):
+        """查找开发环境和打包环境中的本地浏览器驱动。"""
+        candidates = [
+            Path.cwd() / driver_name,
+            Path(__file__).resolve().parents[1] / driver_name,
+            Path(sys.executable).resolve().parent / driver_name,
+        ]
+        if hasattr(sys, "_MEIPASS"):
+            candidates.append(Path(sys._MEIPASS) / driver_name)
+
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+        return None
 
     def setup_driver(self):
         if self.browser_type == "chrome":
@@ -39,6 +59,22 @@ class LoginHandler:
             self._setup_edge_driver()
         else:
             raise ValueError(f"不支持的浏览器类型: {self.browser_type}")
+
+    def _add_isolated_profile(self, options):
+        """为自动化浏览器创建独立配置，避免占用用户正在使用的浏览器配置。"""
+        if self.user_data_dir is None:
+            profile_root = Path(__file__).resolve().parents[1] / "browser-profiles"
+            profile_root.mkdir(exist_ok=True)
+            self.user_data_dir = tempfile.mkdtemp(
+                prefix="TeaPicK-browser-",
+                dir=profile_root,
+            )
+        options.add_argument(f"--user-data-dir={self.user_data_dir}")
+
+    def _cleanup_profile(self):
+        if self.user_data_dir:
+            shutil.rmtree(self.user_data_dir, ignore_errors=True)
+            self.user_data_dir = None
 
     def _setup_chrome_driver(self):
         """设置Chrome浏览器驱动"""
@@ -50,12 +86,14 @@ class LoginHandler:
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option('useAutomationExtension', False)
+        self._add_isolated_profile(options)
 
         # 使用webdriver-manager自动管理驱动
-        if not os.path.exists("chromedriver.exe"):
+        driver_path = self._find_local_driver("chromedriver.exe")
+        if driver_path is None:
             service = ChromeService(ChromeDriverManager().install())
         else:
-            service = ChromeService(executable_path="chromedriver.exe")
+            service = ChromeService(executable_path=driver_path)
         self.driver = webdriver.Chrome(service=service, options=options)
 
         # 修改webdriver属性，避免被检测
@@ -73,12 +111,14 @@ class LoginHandler:
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option('useAutomationExtension', False)
+        self._add_isolated_profile(options)
 
         # 使用webdriver-manager自动管理驱动
-        if not os.path.exists("msedgedriver.exe"):
+        driver_path = self._find_local_driver("msedgedriver.exe")
+        if driver_path is None:
             service = EdgeService(EdgeChromiumDriverManager().install())
         else:
-            service = EdgeService(executable_path="msedgedriver.exe")
+            service = EdgeService(executable_path=driver_path)
         self.driver = webdriver.Edge(service=service, options=options)
 
         # 修改webdriver属性，避免被检测
@@ -141,14 +181,49 @@ class LoginHandler:
 
         jar = RequestsCookieJar()
         for cookie in selenium_cookies:
-            jar.set(cookie["name"], cookie["value"])
+            jar.set(
+                cookie["name"],
+                cookie["value"],
+                domain=cookie.get("domain") or None,
+                path=cookie.get("path") or "/",
+                secure=cookie.get("secure", False),
+                expires=cookie.get("expiry"),
+            )
         self.session.cookies = jar
-        # print(self.session.cookies)
+        self.session.headers.update({
+            "User-Agent": self.driver.execute_script("return navigator.userAgent;"),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+            "Referer": self.driver.current_url,
+        })
 
         self.logger.info(f"成功导出cookies")
         return self.session
 
-    def run(self, timeout=300):
+    def wait_for_course_selection_page(self, timeout=300):
+        """等待用户手动进入最终的选课页面，以完成选课会话初始化。"""
+        self.logger.info("请在浏览器中手动进入选课页面，程序会在页面打开后继续。")
+
+        def find_course_selection_tab(driver):
+            original_handle = driver.current_window_handle
+            for handle in driver.window_handles:
+                driver.switch_to.window(handle)
+                if "stdElectCourse!defaultPage.action" in driver.current_url:
+                    return True
+            driver.switch_to.window(original_handle)
+            return False
+
+        try:
+            WebDriverWait(self.driver, timeout).until(
+                find_course_selection_tab
+            )
+            self.logger.info("检测到选课页面，选课会话已初始化")
+            return True
+        except Exception as error:
+            self.logger.error(f"等待选课页面超时或出错：{error}")
+            return False
+
+    def run(self, timeout=300, keep_open=None, wait_for_course_page=False):
         """
         运行完整的登录和导出流程
 
@@ -172,7 +247,11 @@ class LoginHandler:
                 print("等待登录超时，程序退出")
                 return None
 
-            # 4. 导出Session
+            # 4. 等待用户进入选课页面（GUI 流程使用）
+            if wait_for_course_page and not self.wait_for_course_selection_page(timeout):
+                return None
+
+            # 5. 导出Session
             self.logger.info("正在导出Session...")
             session = self.export_session()
 
@@ -182,16 +261,18 @@ class LoginHandler:
             print(f"运行过程中出错: {e}")
             return None
         finally:
-            # 询问用户是否关闭浏览器
             if self.driver:
-                keep_open = input("\n是否保持浏览器窗口打开？(y/n): ").lower()
-                if keep_open != 'y':
+                if keep_open is None:
+                    keep_open = input("\n是否保持浏览器窗口打开？(y/n): ").lower() == 'y'
+                if not keep_open:
                     self.driver.quit()
+                    self._cleanup_profile()
                     self.logger.info("浏览器已关闭")
 
     def close(self):
         """关闭浏览器"""
         if self.driver:
             self.driver.quit()
-            print("浏览器已关闭")
+        self._cleanup_profile()
+        print("浏览器已关闭")
 

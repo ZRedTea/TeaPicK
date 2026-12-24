@@ -7,7 +7,7 @@ from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 
 from src.TeaPicK.models.CourseModel import CourseModel
 
-REQUEST_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = (5, 15)
 
 class CourseIdUtil:
 
@@ -48,17 +48,16 @@ class CourseIdUtil:
         url = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["coursedataurl"]
         profileId = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["profile"]
 
-        ThisSession = session
-        ThisSession.headers['Referer'] = url
-
         params = {
             "profileId": profileId,
         }
-        print (url)
-        response = ThisSession.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+        response = session.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+        if "loginForm" in response.text or "账号密码登录" in response.text:
+            raise RuntimeError("课程数据请求被重定向到登录页，请重新完成模拟登录")
+        response.raise_for_status()
         with open("course_data.action", "w", encoding="utf-8") as f:
             f.write(response.text)
-            f.close()
+        return response.text
 
     @staticmethod
     def getCourseId(session : Session, course : CourseModel):

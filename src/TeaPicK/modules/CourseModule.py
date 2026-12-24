@@ -15,7 +15,7 @@ class CourseModule:
         self.session = session
 
 
-    def getCourseList(self):
+    def getCourseList(self, progress_callback=None):
         """
         获取course列表
         :return: course_list
@@ -23,11 +23,17 @@ class CourseModule:
 
         courseList = ConfigUtil.readJsonCourseConfigFile("courseList.json")
 
+        if progress_callback is not None:
+            progress_callback("正在下载课程数据…")
         CourseIdUtil.getCourseJson(self.session)
+        if progress_callback is not None:
+            progress_callback("课程数据下载完成，正在匹配课程序号…")
 
         for course in courseList:
             id = CourseIdUtil.getCourseId(self.session, course)
             course.setCourseId(id)
+            if progress_callback is not None:
+                progress_callback(f"已匹配：{course.getCourseName()}")
             self.logger.info(f"已获取: {course.getCourseName()}({course.getCourseNo()}) : {course.getCourseId()}")
 
         return courseList
