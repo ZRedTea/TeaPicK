@@ -27,29 +27,29 @@ class MyLogger(logging.Logger):
     def __init__(self, name, level=logging.NOTSET):
         super().__init__(name, level)
 
-    def criti(self, msg, *args, **kwargs):
+    def criti(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(CRITI):
-            self._log(CRITI, msg, args, **kwargs)
+            self._log(CRITI, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
-    def error(self, msg, *args, **kwargs):
+    def error(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(ERROR):
-            self._log(ERROR, msg, args, **kwargs)
+            self._log(ERROR, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
-    def warn(self, msg, *args, **kwargs):
+    def warn(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(WARN):
-            self._log(WARN, msg, args, **kwargs)
+            self._log(WARN, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
-    def compe(self, msg, *args, **kwargs):
+    def compe(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(COMPE):
-            self._log(COMPE, msg, args, **kwargs)
+            self._log(COMPE, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
-    def info(self, msg, *args, **kwargs):
+    def info(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(INFO):
-            self._log(INFO, msg, args, **kwargs)
+            self._log(INFO, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
-    def debug(self, msg, *args, **kwargs):
+    def debug(self, msg, *args, stacklevel=1, **kwargs):
         if self.isEnabledFor(DEBUG):
-            self._log(DEBUG, msg, args, **kwargs)
+            self._log(DEBUG, msg, args, stacklevel=stacklevel + 1, **kwargs)
 
 class TruncateColoredFormatter(colorlog.ColoredFormatter):
     def __init__(self, fmt=None, datefmt=None, style='%', log_colors=None,
@@ -96,24 +96,32 @@ def getLogger(name, level=DEBUG, log_format=None):
 
     logger = logging.getLogger(name)
     logger.setLevel(level)
+    logger.propagate = False
 
     if not logger.handlers:
         normal_handler = logging.StreamHandler()
         normal_formatter = TruncateColoredFormatter(
-            fmt='[%(asctime)s] %(name)-6s > %(levelname)-5s | %(message)s',
+            fmt='[%(asctime)s] %(name)-6s > %(log_color)s%(levelname)-5s%(reset)s | %(message)s',
             datefmt='%Y-%m-%d %H:%M:%S',
             log_colors={
                 'DEBUG': 'cyan',
                 'INFO': 'white',
+                'COMPE': 'green',
+                'WARN': 'yellow',
                 'WARNING': 'yellow',
                 'ERROR': 'red',
-                'CRITICAL': 'bold_red'
+                'CRITI': 'bold_red',
+                'CRITICAL': 'bold_red',
             }
         )
         normal_handler.setFormatter(normal_formatter)
         normal_handler.setLevel(INFO)
 
-        debug_handler = logging.FileHandler(f"{ConfigUtil.readConfigFile("LogConfig.ini","log-config")["logname"]} {datetime.datetime.now().strftime('%Y-%m-%d')}.log", mode='a')
+        debug_handler = logging.FileHandler(
+            f"{ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')['logname']} {datetime.datetime.now().strftime('%Y-%m-%d')}.log",
+            mode='a',
+            encoding='utf-8',
+        )
         debug_formatter = TruncateColoredFormatter(
             fmt='[%(asctime)s] <%(filename)-12s>/%(name)-6s > %(levelname)-5s | %(message)s'
         )
@@ -129,15 +137,15 @@ class LogManager():
     def __init__(self, name : str):
         self.logger = getLogger(name)
 
-    def criti(self, msg):
-        self.logger.criti(msg)
-    def error(self, msg):
-        self.logger.error(msg)
-    def warn(self, msg):
-        self.logger.warn(msg)
-    def compe(self, msg):
-        self.logger.compe(msg)
-    def info(self, msg):
-        self.logger.info(msg)
-    def debug(self, msg):
-        self.logger.debug(msg)
+    def criti(self, msg, stacklevel=1):
+        self.logger.criti(msg, stacklevel=stacklevel + 1)
+    def error(self, msg, stacklevel=1):
+        self.logger.error(msg, stacklevel=stacklevel + 1)
+    def warn(self, msg, stacklevel=1):
+        self.logger.warn(msg, stacklevel=stacklevel + 1)
+    def compe(self, msg, stacklevel=1):
+        self.logger.compe(msg, stacklevel=stacklevel + 1)
+    def info(self, msg, stacklevel=1):
+        self.logger.info(msg, stacklevel=stacklevel + 1)
+    def debug(self, msg, stacklevel=1):
+        self.logger.debug(msg, stacklevel=stacklevel + 1)

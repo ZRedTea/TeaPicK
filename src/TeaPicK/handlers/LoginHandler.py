@@ -1,27 +1,26 @@
-import time
-from webbrowser import Chrome
-
-from requests.cookies import RequestsCookieJar
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.service import Service as ChromeService
-from selenium.webdriver.chrome.options import Options as ChromeOptions
-
-from webdriver_manager.microsoft import EdgeChromiumDriverManager
-from selenium.webdriver.edge.service import Service as EdgeService
-from selenium.webdriver.edge.options import Options as EdgeOptions
-
-import requests
-import json
-import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
+
+import requests
+from requests.cookies import RequestsCookieJar
+from selenium import webdriver
+from selenium.common.exceptions import (
+    NoSuchWindowException,
+    TimeoutException,
+    WebDriverException,
+)
+from selenium.webdriver.chrome.options import Options as ChromeOptions
+from selenium.webdriver.chrome.service import Service as ChromeService
+from selenium.webdriver.common.by import By
+from selenium.webdriver.edge.options import Options as EdgeOptions
+from selenium.webdriver.edge.service import Service as EdgeService
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+from webdriver_manager.chrome import ChromeDriverManager
+from webdriver_manager.microsoft import EdgeChromiumDriverManager
 
 from src.TeaPicK.managers.LogManager import LogManager
 
@@ -33,8 +32,6 @@ class LoginHandler:
         self.driver = None
         self.session = None
         self.user_data_dir = None
-
-        self.path = os.path.dirname(sys.executable)
 
     @staticmethod
     def _find_local_driver(driver_name):
@@ -60,15 +57,52 @@ class LoginHandler:
         else:
             raise ValueError(f"不支持的浏览器类型: {self.browser_type}")
 
+    @staticmethod
+    def _get_profile_root() -> Path:
+        """获取浏览器隔离配置目录，兼容源码环境和打包环境。"""
+        if getattr(sys, "frozen", False):
+            base_dir = Path(sys.executable).resolve().parent
+        else:
+            base_dir = Path(__file__).resolve().parents[1]
+        profile_root = base_dir / "browser-profiles"
+        profile_root.mkdir(parents=True, exist_ok=True)
+        return profile_root
+
+    @staticmethod
+    def _mask_value(value: str) -> str:
+        """对敏感值做脱敏摘要，避免日志泄露完整会话凭证。"""
+        if not value:
+            return ""
+        text = str(value)
+        if len(text) <= 8:
+            return f"<{len(text)} chars>"
+        return f"{text[:4]}...{text[-4:]}({len(text)})"
+
+    @staticmethod
+    def _cleanup_stale_profiles(profile_root: Path) -> int:
+        """尝试清理未被占用的历史临时浏览器配置目录，返回成功清理的数量。"""
+        removed = 0
+        for entry in profile_root.glob("TeaPicK-browser-*"):
+            if entry.is_dir():
+                try:
+                    shutil.rmtree(entry)
+                    removed += 1
+                except OSError:
+                    continue
+        return removed
+
     def _add_isolated_profile(self, options):
         """为自动化浏览器创建独立配置，避免占用用户正在使用的浏览器配置。"""
         if self.user_data_dir is None:
-            profile_root = Path(__file__).resolve().parents[1] / "browser-profiles"
-            profile_root.mkdir(exist_ok=True)
+            profile_root = self._get_profile_root()
+            cleaned = self._cleanup_stale_profiles(profile_root)
+            if cleaned > 0:
+                self.logger.debug(f"已清理 {cleaned} 个历史临时浏览器配置目录: {profile_root}")
             self.user_data_dir = tempfile.mkdtemp(
                 prefix="TeaPicK-browser-",
                 dir=profile_root,
             )
+            self.logger.debug(f"已创建隔离浏览器配置目录: {self.user_data_dir}")
         options.add_argument(f"--user-data-dir={self.user_data_dir}")
 
     def _cleanup_profile(self):
@@ -91,8 +125,10 @@ class LoginHandler:
         # 使用webdriver-manager自动管理驱动
         driver_path = self._find_local_driver("chromedriver.exe")
         if driver_path is None:
+            self.logger.debug("未找到本地 chromedriver.exe，回退到 webdriver-manager 自动获取")
             service = ChromeService(ChromeDriverManager().install())
         else:
+            self.logger.debug(f"使用本地 Chrome 驱动: {driver_path}")
             service = ChromeService(executable_path=driver_path)
         self.driver = webdriver.Chrome(service=service, options=options)
 
@@ -116,8 +152,10 @@ class LoginHandler:
         # 使用webdriver-manager自动管理驱动
         driver_path = self._find_local_driver("msedgedriver.exe")
         if driver_path is None:
+            self.logger.debug("未找到本地 msedgedriver.exe，回退到 webdriver-manager 自动获取")
             service = EdgeService(EdgeChromiumDriverManager().install())
         else:
+            self.logger.debug(f"使用本地 Edge 驱动: {driver_path}")
             service = EdgeService(executable_path=driver_path)
         self.driver = webdriver.Edge(service=service, options=options)
 
@@ -149,18 +187,31 @@ class LoginHandler:
 
             # 获取当前URL，用于判断是否已跳转
             initial_url = self.driver.current_url
+            start = time.monotonic()
+            self.logger.debug(f"等待登录跳转，初始URL: {initial_url}, timeout={timeout}s")
 
             # 等待URL发生变化（表示登录成功跳转）
             WebDriverWait(self.driver, timeout).until(
                 lambda driver: driver.current_url != initial_url
             )
 
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            self.logger.debug(f"登录跳转完成: {initial_url} -> {self.driver.current_url} (耗时 {elapsed_ms}ms)")
             self.logger.info("检测到页面跳转，登录可能已完成！")
             return True
 
+        except TimeoutException as e:
+            msg = "等待登录超时，请重新尝试登录"
+            self.logger.error(f"{msg}：{e}")
+            raise RuntimeError(msg) from e
+        except (NoSuchWindowException, WebDriverException) as e:
+            msg = f"等待登录过程中浏览器异常或已关闭：{e}"
+            self.logger.error(msg)
+            raise RuntimeError(msg) from e
         except Exception as e:
-            print(f"等待登录超时或出错: {e}")
-            return False
+            msg = f"等待登录失败：{e}"
+            self.logger.error(msg)
+            raise RuntimeError(msg) from e
 
     def export_session(self):
         """
@@ -190,38 +241,87 @@ class LoginHandler:
                 expires=cookie.get("expiry"),
             )
         self.session.cookies = jar
+        user_agent = self.driver.execute_script("return navigator.userAgent;")
+        current_url = self.driver.current_url
         self.session.headers.update({
-            "User-Agent": self.driver.execute_script("return navigator.userAgent;"),
+            "User-Agent": user_agent,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9",
-            "Referer": self.driver.current_url,
+            "Referer": current_url,
         })
 
+        cookie_summary = ", ".join(
+            f"{c['name']}={self._mask_value(c.get('value', ''))}@{c.get('domain', '')}"
+            for c in selenium_cookies
+        )
+        self.logger.debug(
+            f"已导出 {len(selenium_cookies)} 个 cookie: [{cookie_summary}]; "
+            f"User-Agent={user_agent}; Referer={current_url}"
+        )
         self.logger.info(f"成功导出cookies")
         return self.session
 
     def wait_for_course_selection_page(self, timeout=300):
         """等待用户手动进入最终的选课页面，以完成选课会话初始化。"""
         self.logger.info("请在浏览器中手动进入选课页面，程序会在页面打开后继续。")
+        start = time.monotonic()
+        last_logged_urls = None
+        matched_url = None
 
         def find_course_selection_tab(driver):
-            original_handle = driver.current_window_handle
-            for handle in driver.window_handles:
-                driver.switch_to.window(handle)
-                if "stdElectCourse!defaultPage.action" in driver.current_url:
-                    return True
-            driver.switch_to.window(original_handle)
+            nonlocal last_logged_urls, matched_url
+            handles = list(driver.window_handles)
+            if not handles:
+                raise NoSuchWindowException("所有浏览器窗口已关闭")
+            try:
+                original_handle = driver.current_window_handle
+            except NoSuchWindowException:
+                original_handle = None
+
+            scanned_urls = []
+            for handle in handles:
+                try:
+                    driver.switch_to.window(handle)
+                    url = driver.current_url
+                    scanned_urls.append(url)
+                    if "stdElectCourse!defaultPage.action" in url:
+                        matched_url = url
+                        return True
+                except NoSuchWindowException:
+                    continue
+
+            url_tuple = tuple(scanned_urls)
+            if url_tuple != last_logged_urls:
+                last_logged_urls = url_tuple
+                self.logger.debug(f"扫描到 {len(scanned_urls)} 个标签页，尚未匹配选课页: {scanned_urls}")
+
+            try:
+                if original_handle and original_handle in driver.window_handles:
+                    driver.switch_to.window(original_handle)
+            except NoSuchWindowException:
+                pass
             return False
 
         try:
             WebDriverWait(self.driver, timeout).until(
                 find_course_selection_tab
             )
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            self.logger.debug(f"命中选课页面 URL: {matched_url} (耗时 {elapsed_ms}ms)")
             self.logger.info("检测到选课页面，选课会话已初始化")
             return True
+        except TimeoutException as error:
+            msg = "等待进入选课页面超时，请重新尝试登录"
+            self.logger.error(f"{msg}：{error}")
+            raise RuntimeError(msg) from error
+        except (NoSuchWindowException, WebDriverException) as error:
+            msg = f"等待选课页面过程中浏览器异常或已关闭：{error}"
+            self.logger.error(msg)
+            raise RuntimeError(msg) from error
         except Exception as error:
-            self.logger.error(f"等待选课页面超时或出错：{error}")
-            return False
+            msg = f"等待选课页面出错：{error}"
+            self.logger.error(msg)
+            raise RuntimeError(msg) from error
 
     def run(self, timeout=300, keep_open=None, wait_for_course_page=False):
         """
@@ -231,8 +331,9 @@ class LoginHandler:
             timeout: 等待登录的超时时间（秒）
 
         Returns:
-            requests.Session: 导出的Session对象，失败时返回None
+            requests.Session: 导出的Session对象
         """
+        succeeded = False
         try:
             # 1. 设置浏览器驱动
             self.logger.info("正在设置浏览器驱动...")
@@ -243,36 +344,46 @@ class LoginHandler:
             self.driver.get(self.login_url)
 
             # 3. 等待用户手动登录
-            if not self.wait_for_login(timeout):
-                print("等待登录超时，程序退出")
-                return None
+            self.wait_for_login(timeout)
 
             # 4. 等待用户进入选课页面（GUI 流程使用）
-            if wait_for_course_page and not self.wait_for_course_selection_page(timeout):
-                return None
+            if wait_for_course_page:
+                self.wait_for_course_selection_page(timeout)
 
             # 5. 导出Session
             self.logger.info("正在导出Session...")
             session = self.export_session()
-
+            succeeded = True
             return session
 
+        except RuntimeError:
+            raise
         except Exception as e:
-            print(f"运行过程中出错: {e}")
-            return None
+            msg = f"模拟登录失败：{e}"
+            self.logger.error(msg)
+            raise RuntimeError(msg) from e
         finally:
-            if self.driver:
+            if not succeeded:
+                self.close()
+            elif self.driver:
                 if keep_open is None:
                     keep_open = input("\n是否保持浏览器窗口打开？(y/n): ").lower() == 'y'
                 if not keep_open:
-                    self.driver.quit()
-                    self._cleanup_profile()
-                    self.logger.info("浏览器已关闭")
+                    self.close()
 
     def close(self):
-        """关闭浏览器"""
-        if self.driver:
-            self.driver.quit()
+        """关闭浏览器并清理临时配置目录（幂等）。"""
+        driver = self.driver
+        profile_dir = self.user_data_dir
+        self.driver = None
+        self.logger.debug(f"准备关闭浏览器资源: has_driver={driver is not None}, user_data_dir={profile_dir}")
+        if driver is not None:
+            try:
+                driver.quit()
+                self.logger.info("浏览器已关闭")
+            except Exception as error:
+                self.logger.warn(f"关闭浏览器时出现异常：{error}")
         self._cleanup_profile()
-        print("浏览器已关闭")
+        if profile_dir:
+            self.logger.debug(f"已尝试清理临时配置目录: {profile_dir}")
 

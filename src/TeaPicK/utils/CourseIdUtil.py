@@ -1,15 +1,21 @@
-from requests import Session
 import os
-import json
 import re
+import time
 
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from requests import Session
 
+from src.TeaPicK.managers.LogManager import LogManager
 from src.TeaPicK.models.CourseModel import CourseModel
+from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 
 REQUEST_TIMEOUT_SECONDS = (5, 15)
 
+
 class CourseIdUtil:
+
+    @staticmethod
+    def _get_logger():
+        return LogManager("课程解析")
 
     # AI太好用了你们知道吗 正则表达式太好用了你们知道吗
     @staticmethod
@@ -24,12 +30,17 @@ class CourseIdUtil:
         Returns:
             str: 找到的id值，如果没找到返回None
         """
+        logger = CourseIdUtil._get_logger()
+        start = time.monotonic()
+
         # 方法1：使用正则表达式直接匹配
         # 匹配模式：id:数字,no:'目标编号'
         pattern = r"id:(\d+),no:'" + re.escape(target_no) + r"'"
         match = re.search(pattern, data_string)
 
         if match:
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            logger.debug(f"精确正则命中课号 {target_no} -> id={match.group(1)} (耗时 {elapsed_ms}ms)")
             return match.group(1)
 
         # 方法2：如果方法1没找到，尝试更灵活的匹配
@@ -39,39 +50,60 @@ class CourseIdUtil:
 
         for id_val, no_val in matches:
             if no_val == target_no:
+                elapsed_ms = int((time.monotonic() - start) * 1000)
+                logger.debug(
+                    f"兜底遍历命中课号 {target_no} -> id={id_val} "
+                    f"(扫描 {len(matches)} 条, 耗时 {elapsed_ms}ms)"
+                )
                 return id_val
 
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        logger.debug(f"未匹配到课号 {target_no} (共扫描 {len(matches)} 条, 耗时 {elapsed_ms}ms)")
         return None
 
     @staticmethod
-    def getCourseJson(session : Session):
-        url = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["coursedataurl"]
-        profileId = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["profile"]
+    def getCourseJson(session: Session):
+        logger = CourseIdUtil._get_logger()
+        website_cfg = ConfigUtil.readConfigFile("websiteConfig.ini", "website")
+        url = website_cfg["coursedataurl"]
+        profileId = website_cfg["profile"]
 
         params = {
             "profileId": profileId,
         }
+        start = time.monotonic()
+        logger.debug(f"准备请求课程数据: url={url}, params={params}, Referer={session.headers.get('Referer')}")
         response = session.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        logger.debug(
+            f"课程数据响应: status={getattr(response, 'status_code', None)}, "
+            f"final_url={getattr(response, 'url', '')}, length={len(response.text)}, 耗时={elapsed_ms}ms"
+        )
         if "loginForm" in response.text or "账号密码登录" in response.text:
+            logger.error("课程数据请求被重定向到登录页，请重新完成模拟登录")
             raise RuntimeError("课程数据请求被重定向到登录页，请重新完成模拟登录")
         response.raise_for_status()
         with open("course_data.action", "w", encoding="utf-8") as f:
             f.write(response.text)
+        logger.debug(f"已写入课程数据缓存文件: {os.path.abspath('course_data.action')}")
         return response.text
 
     @staticmethod
-    def getCourseId(session : Session, course : CourseModel):
+    def getCourseId(session: Session, course: CourseModel):
+        logger = CourseIdUtil._get_logger()
         courseNo = course.getCourseNo()
 
         if not os.path.exists("course_data.action"):
-            # courseIdUtil.getCourseJson(session)
-            print("未找到文件")
+            logger.error("未找到课程数据缓存文件 course_data.action")
             raise Exception("未找到文件")
 
-        with open(f"course_data.action", "r", encoding="utf-8") as f:
+        with open("course_data.action", "r", encoding="utf-8") as f:
             courseData = f.read()
 
+        logger.debug(f"开始解析课程 {course}，缓存文本长度={len(courseData)}")
         id = CourseIdUtil.find_id_by_no(courseData, courseNo)
+        if id is None:
+            logger.warn(f"未在课程数据中找到课号 {courseNo} ({course.getCourseName()})")
 
         return id
 

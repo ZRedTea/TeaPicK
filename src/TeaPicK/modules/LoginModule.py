@@ -1,11 +1,9 @@
-import hashlib
-
-from requests import Session
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-
-from src.TeaPicK.managers.LogManager import LogManager
+import time
 
 from src.TeaPicK.handlers.LoginHandler import LoginHandler
+from src.TeaPicK.managers.LogManager import LogManager
+from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+
 
 class LoginModule:
     """
@@ -14,8 +12,9 @@ class LoginModule:
     """
     def __init__(self, browser_type):
         self.logger = LogManager("登录模块")
-        self.session = Session
+        self.session = None
         self.url = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["loginurl"]
+        self.logger.debug(f"初始化登录模块: browser={browser_type}, login_url={self.url}")
 
         self.loginHandler = LoginHandler(self.url, browser_type)
 
@@ -26,12 +25,25 @@ class LoginModule:
         """
         self.logger.info("正在准备模拟登录")
         self.logger.info("正在调用登录处理器")
+        self.logger.debug(
+            f"调用登录处理器参数: timeout={timeout}, keep_open={keep_open}, "
+            f"wait_for_course_page={wait_for_course_page}"
+        )
 
+        start = time.monotonic()
         self.session = self.loginHandler.run(
             timeout=timeout,
             keep_open=keep_open,
             wait_for_course_page=wait_for_course_page,
         )
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        cookie_count = len(self.session.cookies) if self.session is not None and hasattr(self.session, "cookies") else 0
+        self.logger.debug(f"登录流程完成，耗时 {elapsed_ms}ms，导出 cookie 数量={cookie_count}")
 
         self.logger.info("模拟登录完成")
         return self.session
+
+    def close(self):
+        """关闭关联的浏览器并清理临时配置目录。"""
+        self.logger.debug("调用 LoginModule.close() 释放登录浏览器")
+        self.loginHandler.close()
