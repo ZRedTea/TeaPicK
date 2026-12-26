@@ -10,9 +10,15 @@ dependencies = [
     "webdriver-manager>=4.0.2",
 ]
 
+[project.scripts]
+teapick = "TeaPicK.application:main"
+
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [project.optional-dependencies]
 build = ["pyinstaller>=6.0.0", "pyinstaller-hooks-contrib"]

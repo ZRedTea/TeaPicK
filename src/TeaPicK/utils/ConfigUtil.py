@@ -5,8 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.utils.PathUtil import PathUtil
 
 
 class ConfigUtil:

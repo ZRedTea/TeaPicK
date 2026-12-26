@@ -5,10 +5,10 @@ import time
 
 from requests import Session
 
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.PathUtil import PathUtil
 
 REQUEST_TIMEOUT_SECONDS = (5, 15)
 

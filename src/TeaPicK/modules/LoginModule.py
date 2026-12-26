@@ -1,8 +1,8 @@
 import time
 
-from src.TeaPicK.handlers.LoginHandler import LoginHandler
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.handlers.LoginHandler import LoginHandler
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.utils.ConfigUtil import ConfigUtil
 
 
 class LoginModule:

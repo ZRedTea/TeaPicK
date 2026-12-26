@@ -18,14 +18,14 @@ from selenium.common.exceptions import (
     UnexpectedAlertPresentException,
 )
 
-from src.TeaPicK.handlers.LoginHandler import LoginHandler
-from src.TeaPicK.managers import LogManager as log_manager_mod
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.modules.LoginModule import LoginModule
-from src.TeaPicK.modules.SelectModule import SelectModule
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.handlers.LoginHandler import LoginHandler
+from TeaPicK.managers import LogManager as log_manager_mod
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.modules.LoginModule import LoginModule
+from TeaPicK.modules.SelectModule import SelectModule
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from TeaPicK.utils.PathUtil import PathUtil
 
 
 SUCCESS_HTML = '<div style="width:85%;text-align:left;margin:auto">选课成功</div>'
@@ -67,8 +67,8 @@ class TestSelectModuleP0(unittest.TestCase):
             session.headers = {}
         session.cookies = {}
         cfg = website_cfg or _default_website_cfg()
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=cfg
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=cfg
         ):
             module = SelectModule(
                 session,
@@ -201,9 +201,9 @@ class TestSelectModuleP0(unittest.TestCase):
 
 class TestLoginP0(unittest.TestCase):
     def test_login_module_init_and_idempotent_close(self):
-        with patch("src.TeaPicK.modules.LoginModule.LogManager", return_value=_make_mock_logger()), patch(
-            "src.TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
-        ), patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
+        with patch("TeaPicK.modules.LoginModule.LogManager", return_value=_make_mock_logger()), patch(
+            "TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        ), patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
             module = LoginModule("chrome")
             self.assertIsNone(module.session)
 
@@ -216,7 +216,7 @@ class TestLoginP0(unittest.TestCase):
             self.assertIsNone(module.loginHandler.driver)
 
     def test_wait_for_course_selection_page_survives_closed_original_handle(self):
-        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
             handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
         driver = MagicMock()
@@ -250,7 +250,7 @@ class TestLoginP0(unittest.TestCase):
             profile_dir.mkdir()
             fake_driver = MagicMock()
 
-            with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
+            with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
                 handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
             def fake_setup():
@@ -286,7 +286,7 @@ class TestLoginP0(unittest.TestCase):
 
     def test_create_driver_falls_back_to_selenium_manager(self):
         mock_logger = _make_mock_logger()
-        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
             handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
         fake_driver = MagicMock()
@@ -305,7 +305,7 @@ class TestLoginP0(unittest.TestCase):
 
     def test_create_driver_falls_back_to_webdriver_manager(self):
         mock_logger = _make_mock_logger()
-        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
             handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
         fake_driver = MagicMock()
@@ -333,7 +333,7 @@ class TestLoginP0(unittest.TestCase):
 
     def test_setup_drivers_enable_detach_option(self):
         captured = {}
-        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
             handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
         def fake_create(browser_name, driver_filename, options, driver_cls, service_cls, wdm_manager_cls):
@@ -353,7 +353,7 @@ class TestLoginP0(unittest.TestCase):
 
     def test_wait_for_login_ignores_unexpected_alert_then_succeeds(self):
         mock_logger = _make_mock_logger()
-        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
             handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
 
         driver = MagicMock()
@@ -385,7 +385,7 @@ class TestLogManagerP0(unittest.TestCase):
             os.chdir(tmpdir)
             try:
                 with patch(
-                    "src.TeaPicK.managers.LogManager.ConfigUtil.readConfigFile",
+                    "TeaPicK.managers.LogManager.ConfigUtil.readConfigFile",
                     return_value={"logname": "TestDebugLog"},
                 ), patch.object(PathUtil, "get_logs_dir", return_value=Path(tmpdir)):
                     mgr = log_manager_mod.LogManager(logger_name)
@@ -448,8 +448,8 @@ class TestDebugLogs(unittest.TestCase):
         session.cookies = {"JSESSIONID": "VERY_SECRET_COOKIE_VALUE_123456"}
         huge_html = "<html>" + ("X" * 1000) + "</html>"
 
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=mock_logger), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=mock_logger), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             module = SelectModule(session, [_make_course("测试课", "NO-1", "1001")], interval=0.0)
 
@@ -493,7 +493,7 @@ class TestDebugLogs(unittest.TestCase):
                     fake_session.get.return_value = fake_resp
 
                     with patch(
-                        "src.TeaPicK.utils.CourseIdUtil.ConfigUtil.readConfigFile",
+                        "TeaPicK.utils.CourseIdUtil.ConfigUtil.readConfigFile",
                         return_value=_default_website_cfg(),
                     ), patch.object(
                         PathUtil,
@@ -527,8 +527,8 @@ class TestRemainingP0(unittest.TestCase):
         session.cookies = {}
         session.post.return_value = _make_response(SUCCESS_HTML)
         course.setCourseId("1001")
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             SelectModule(session, [course], interval=0.0).selectStart()
         self.assertTrue(course.isSelected())
@@ -574,8 +574,8 @@ class TestRemainingP0(unittest.TestCase):
             return _make_response(SUCCESS_HTML)
 
         courses = [_make_course("课1", "NO-1", "1001"), _make_course("课2", "NO-2", "1002")]
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ), patch.object(requests.Session, "post", autospec=True, side_effect=fake_session_post):
             module = SelectModule(base_session, courses, interval=0.0)
             module.selectStart()
@@ -588,7 +588,7 @@ class TestRemainingP0(unittest.TestCase):
     def test_dual_mode_application_import_smoke(self):
         repo_root = Path(__file__).resolve().parents[1]
         proc_mod = subprocess.run(
-            [sys.executable, "-c", "import src.TeaPicK.application as app; assert callable(app.run)"],
+            [sys.executable, "-c", "import TeaPicK.application as app; assert callable(app.run)"],
             cwd=str(repo_root),
             capture_output=True,
             text=True,

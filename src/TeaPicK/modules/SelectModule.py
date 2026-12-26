@@ -9,9 +9,9 @@ from requests import Session
 from requests.adapters import HTTPAdapter
 from requests.cookies import RequestsCookieJar
 
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.utils.ConfigUtil import ConfigUtil
 
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_RETRY_COUNT = 3

@@ -2,9 +2,9 @@ import time
 
 from requests import Session
 
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.CourseIdUtil import CourseIdUtil
 
 
 class CourseModule:

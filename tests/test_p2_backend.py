@@ -4,10 +4,10 @@ from unittest.mock import MagicMock, patch
 
 import requests
 
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.modules.LoginModule import LoginModule
-from src.TeaPicK.modules.SelectModule import SelectModule
-from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.modules.LoginModule import LoginModule
+from TeaPicK.modules.SelectModule import SelectModule
+from TeaPicK.utils.CourseIdUtil import CourseIdUtil
 
 
 REAL_CACHE = Path(__file__).resolve().parents[1] / "src" / "TeaPicK" / "course_data.action"
@@ -81,8 +81,8 @@ class TestSelectModuleP2(unittest.TestCase):
         session.cookies = {}
         session.post.side_effect = fake_post
 
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             SelectModule(session, [c_with_group, c_no_group], interval=0.0).selectStart()
 
@@ -112,8 +112,8 @@ class TestSelectModuleP2(unittest.TestCase):
         session.cookies = {}
         session.post.side_effect = fake_post
 
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             module = SelectModule(
                 session,
@@ -136,8 +136,8 @@ class TestSelectModuleP2(unittest.TestCase):
         session = MagicMock()
         session.headers = {}
         session.cookies = {}
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             module = SelectModule(session, [], interval=0.0, stop_on_permanent_failure=False)
             code, _ = module.parse_response(MagicMock(text=CONFLICT_HTML, url="", status_code=200))
@@ -146,9 +146,9 @@ class TestSelectModuleP2(unittest.TestCase):
 
 class TestLoginModuleSessionCheckP2(unittest.TestCase):
     def test_is_session_valid_cases(self):
-        with patch("src.TeaPicK.modules.LoginModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
-        ), patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=MagicMock()):
+        with patch("TeaPicK.modules.LoginModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        ), patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=MagicMock()):
             module = LoginModule("chrome")
             self.assertFalse(module.is_session_valid())
 

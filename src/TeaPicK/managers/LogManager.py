@@ -3,9 +3,9 @@ import colorlog
 import datetime
 import os
 
-from src.TeaPicK.managers.MessageManager import MessageManager
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.managers.MessageManager import MessageManager
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.PathUtil import PathUtil
 
 CRITI = 50
 ERROR = 40

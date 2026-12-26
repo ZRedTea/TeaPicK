@@ -5,16 +5,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from src.TeaPicK.handlers.LoginHandler import LoginHandler
-from src.TeaPicK.managers import LogManager as log_manager_mod
-from src.TeaPicK.managers.MessageManager import MessageManager
-from src.TeaPicK.models.CourseModel import CourseModel
-from src.TeaPicK.modules.CourseModule import CourseModule
-from src.TeaPicK.modules.LoginModule import LoginModule
-from src.TeaPicK.modules.SelectModule import SelectModule
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
-from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.handlers.LoginHandler import LoginHandler
+from TeaPicK.managers import LogManager as log_manager_mod
+from TeaPicK.managers.MessageManager import MessageManager
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.modules.CourseModule import CourseModule
+from TeaPicK.modules.LoginModule import LoginModule
+from TeaPicK.modules.SelectModule import SelectModule
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from TeaPicK.utils.PathUtil import PathUtil
 
 
 SUCCESS_HTML = '<div style="width:85%;text-align:left;margin:auto">选课成功</div>'
@@ -112,16 +112,16 @@ class TestProfileIdExtractionP1(unittest.TestCase):
 
     def test_login_module_auto_update_profile(self):
         mock_logger = MagicMock()
-        with patch("src.TeaPicK.modules.LoginModule.LogManager", return_value=mock_logger), patch(
-            "src.TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
-        ), patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+        with patch("TeaPicK.modules.LoginModule.LogManager", return_value=mock_logger), patch(
+            "TeaPicK.modules.LoginModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        ), patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
             module = LoginModule("chrome")
             module.loginHandler.detected_profile_id = "8888"
 
             fake_session = MagicMock()
             fake_session.cookies = {"JSESSIONID": "123"}
             with patch.object(module.loginHandler, "run", return_value=fake_session), patch(
-                "src.TeaPicK.modules.LoginModule.ConfigUtil.update_profile_id"
+                "TeaPicK.modules.LoginModule.ConfigUtil.update_profile_id"
             ) as mock_update:
                 module.login(wait_for_course_page=True, auto_update_profile=True)
                 mock_update.assert_called_once_with("8888")
@@ -152,7 +152,7 @@ class TestMessageBusAndLogListenerP1(unittest.TestCase):
         logger_name = "p1-test-bus-logger"
         with tempfile.TemporaryDirectory() as tmpdir:
             with patch(
-                "src.TeaPicK.managers.LogManager.ConfigUtil.readConfigFile",
+                "TeaPicK.managers.LogManager.ConfigUtil.readConfigFile",
                 return_value={"logname": "BusTestLog"},
             ), patch.object(PathUtil, "get_logs_dir", return_value=Path(tmpdir)):
                 LogManager_obj = log_manager_mod.LogManager(logger_name)
@@ -190,8 +190,8 @@ class TestSelectModuleCallbacksAndInMemoryCoursesP1(unittest.TestCase):
         valid.setCourseId("1001")
         invalid = CourseModel("无效课", "NO-2")
 
-        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        with patch("TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
         ):
             m2 = SelectModule(
                 session,
@@ -227,10 +227,10 @@ class TestSelectModuleCallbacksAndInMemoryCoursesP1(unittest.TestCase):
             "];"
         )
         courses = [CourseModel("课1", "NO-1"), CourseModel("课2", "NO-2")]
-        with patch("src.TeaPicK.modules.CourseModule.LogManager", return_value=MagicMock()), patch(
-            "src.TeaPicK.modules.CourseModule.ConfigUtil.readJsonCourseConfigFile", return_value=courses
-        ), patch("src.TeaPicK.utils.CourseIdUtil.CourseIdUtil.getCourseJson", return_value=sample_data), patch(
-            "src.TeaPicK.utils.CourseIdUtil.CourseIdUtil._get_logger", return_value=MagicMock()
+        with patch("TeaPicK.modules.CourseModule.LogManager", return_value=MagicMock()), patch(
+            "TeaPicK.modules.CourseModule.ConfigUtil.readJsonCourseConfigFile", return_value=courses
+        ), patch("TeaPicK.utils.CourseIdUtil.CourseIdUtil.getCourseJson", return_value=sample_data), patch(
+            "TeaPicK.utils.CourseIdUtil.CourseIdUtil._get_logger", return_value=MagicMock()
         ), patch("builtins.open", side_effect=AssertionError("should not read disk inside loop")):
             result = CourseModule(MagicMock()).getCourseList()
 

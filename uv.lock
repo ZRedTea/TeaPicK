@@ -362,26 +362,33 @@ wheels = [
 
 [[package]]
 name = "teapick"
-version = "0.3.1"
-source = { virtual = "." }
+version = "1.0.0"
+source = { editable = "." }
 dependencies = [
     { name = "bs4" },
     { name = "colorlog" },
-    { name = "pyinstaller" },
     { name = "requests" },
     { name = "selenium" },
     { name = "webdriver-manager" },
+]
+
+[package.optional-dependencies]
+build = [
+    { name = "pyinstaller" },
+    { name = "pyinstaller-hooks-contrib" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "bs4", specifier = ">=0.0.2" },
     { name = "colorlog", specifier = ">=6.9.0" },
-    { name = "pyinstaller", specifier = ">=6.17.0" },
+    { name = "pyinstaller", marker = "extra == 'build'", specifier = ">=6.0.0" },
+    { name = "pyinstaller-hooks-contrib", marker = "extra == 'build'" },
     { name = "requests", specifier = ">=2.32.5" },
     { name = "selenium", specifier = ">=4.39.0" },
     { name = "webdriver-manager", specifier = ">=4.0.2" },
 ]
+provides-extras = ["build"]
 
 [[package]]
 name = "trio"

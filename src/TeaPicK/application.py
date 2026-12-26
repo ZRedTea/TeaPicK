@@ -2,15 +2,15 @@ import sys
 from pathlib import Path
 
 if __package__ in (None, ""):
-    _repo_root = str(Path(__file__).resolve().parents[2])
-    if _repo_root not in sys.path:
-        sys.path.insert(0, _repo_root)
+    _src_root = str(Path(__file__).resolve().parents[1])
+    if _src_root not in sys.path:
+        sys.path.insert(0, _src_root)
 
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.modules.CourseModule import CourseModule
-from src.TeaPicK.modules.LoginModule import LoginModule
-from src.TeaPicK.modules.SelectModule import SelectModule
-from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.modules.CourseModule import CourseModule
+from TeaPicK.modules.LoginModule import LoginModule
+from TeaPicK.modules.SelectModule import SelectModule
+from TeaPicK.utils.ConfigUtil import ConfigUtil
 
 
 def _prompt_interval(logger, min_interval: float = 0.5, default_interval: float = 0.5) -> float:
@@ -73,6 +73,11 @@ def run():
         logger.warn("用户中断执行，程序已退出")
 
 
-if __name__ == '__main__':
+def main() -> None:
+    """TeaPicK CLI 入口函数。"""
     ConfigUtil.check_and_create_default_configs()
     run()
+
+
+if __name__ == '__main__':
+    main()

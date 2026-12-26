@@ -25,8 +25,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.microsoft import EdgeChromiumDriverManager
 
-from src.TeaPicK.managers.LogManager import LogManager
-from src.TeaPicK.utils.PathUtil import PathUtil
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.utils.PathUtil import PathUtil
 
 class LoginHandler:
     def __init__(self, login_url, browser_type="chrome"):
