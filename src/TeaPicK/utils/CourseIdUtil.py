@@ -64,7 +64,7 @@ class CourseIdUtil:
     @staticmethod
     def getCourseJson(session: Session):
         logger = CourseIdUtil._get_logger()
-        website_cfg = ConfigUtil.readConfigFile("websiteConfig.ini", "website")
+        website_cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=True)
         url = website_cfg["coursedataurl"]
         profileId = website_cfg["profile"]
 

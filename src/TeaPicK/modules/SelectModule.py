@@ -5,6 +5,8 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 from requests import Session
+from requests.adapters import HTTPAdapter
+from requests.cookies import RequestsCookieJar
 
 from src.TeaPicK.managers.LogManager import LogManager
 from src.TeaPicK.models.CourseModel import CourseModel
@@ -20,7 +22,7 @@ class SelectModule:
         self.logger.info("正在初始化...")
         self.session = session
         self.courseList = list(courseList)
-        website_cfg = ConfigUtil.readConfigFile("websiteConfig.ini", "website")
+        website_cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=True)
         self.url = website_cfg["courseselecturl"]
         self.profile = website_cfg["profile"]
 
@@ -39,6 +41,7 @@ class SelectModule:
         self.course_queue = queue.Queue()
         self._state_lock = threading.Lock()
         self._remaining_courses = 0
+        self._thread_local = threading.local()
 
         self.logger.debug(
             f"初始化参数: url={self.url}, profile={self.profile}, referer={self.referer}, "
@@ -75,6 +78,33 @@ class SelectModule:
             except TypeError:
                 return str(cookies)
         return ", ".join(items)
+
+    def _get_worker_session(self):
+        """为每个工作线程返回独立的 requests.Session 克隆，避免共享 CookieJar 竞态。"""
+        if not isinstance(self.session, Session):
+            return self.session
+        worker_session = getattr(self._thread_local, "session", None)
+        if worker_session is None:
+            worker_session = Session()
+            adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
+            worker_session.mount("http://", adapter)
+            worker_session.mount("https://", adapter)
+            worker_session.headers.update(self.session.headers)
+            jar = RequestsCookieJar()
+            for cookie in self.session.cookies:
+                jar.set_cookie(cookie)
+            worker_session.cookies = jar
+            self._thread_local.session = worker_session
+            self.logger.debug(f"[{threading.current_thread().name}] 已创建线程独立 Session")
+        return worker_session
+
+    def _close_worker_session(self):
+        worker_session = getattr(self._thread_local, "session", None)
+        if worker_session is not None:
+            try:
+                worker_session.close()
+            finally:
+                self._thread_local.session = None
 
     def _update_course_status(self, course, status):
         if self.status_callback is not None:
@@ -165,8 +195,9 @@ class SelectModule:
                     f"[{thread_name}] POST {self.url} params={params} data={data} "
                     f"(attempt {attempt}/{max_retries})"
                 )
+                worker_session = self._get_worker_session()
                 start = time.monotonic()
-                response = self.session.post(
+                response = worker_session.post(
                     self.url,
                     data=data,
                     params=params,
@@ -197,43 +228,47 @@ class SelectModule:
         thread_name = threading.current_thread().name
         self.logger.debug(f"[{thread_name}] 工作线程启动")
         exit_reason = "收到停止信号"
-        while not self.stop_event.is_set():
-            with self._state_lock:
-                if self._remaining_courses <= 0:
-                    exit_reason = "全部课程完成"
-                    break
-            try:
-                course = self.course_queue.get(timeout=0.2)
-            except queue.Empty:
-                continue
-
-            self.logger.debug(f"[{thread_name}] 出队课程: {course} (id={course.getCourseId()})")
-            outcome = self.SelectMethod(course)
-            if outcome in ("success", "already_selected"):
-                self._update_course_status(course, "success")
-                self.logger.compe(f"{course} 抢课成功")
+        try:
+            while not self.stop_event.is_set():
                 with self._state_lock:
-                    self._remaining_courses -= 1
-            elif outcome == "session_expired":
-                self.session_expired = True
-                self._update_course_status(course, "failed")
-                self.logger.error(f"{course} 抢课中止：登录会话已失效，请重新登录")
-                self.stop_event.set()
-                exit_reason = "会话失效"
-                break
-            elif outcome == "stopped":
-                exit_reason = "收到停止信号"
-                break
-            else:
-                self._update_course_status(course, "retrying")
-                self.logger.info(f"{course} 抢课失败，正在重试")
-                self.logger.debug(f"[{thread_name}] 课程 {course} 等待 {self.interval}s 后重新入队")
-                if not self.stop_event.wait(self.interval) and not self.stop_event.is_set():
-                    self.course_queue.put(course)
-                else:
+                    if self._remaining_courses <= 0:
+                        exit_reason = "全部课程完成"
+                        break
+                try:
+                    course = self.course_queue.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+
+                self.logger.debug(f"[{thread_name}] 出队课程: {course} (id={course.getCourseId()})")
+                outcome = self.SelectMethod(course)
+                if outcome in ("success", "already_selected"):
+                    course.Selected()
+                    self._update_course_status(course, "success")
+                    self.logger.compe(f"{course} 抢课成功")
+                    with self._state_lock:
+                        self._remaining_courses -= 1
+                elif outcome == "session_expired":
+                    self.session_expired = True
+                    self._update_course_status(course, "failed")
+                    self.logger.error(f"{course} 抢课中止：登录会话已失效，请重新登录")
+                    self.stop_event.set()
+                    exit_reason = "会话失效"
+                    break
+                elif outcome == "stopped":
                     exit_reason = "收到停止信号"
                     break
-        self.logger.debug(f"[{thread_name}] 工作线程退出，原因: {exit_reason}")
+                else:
+                    self._update_course_status(course, "retrying")
+                    self.logger.info(f"{course} 抢课失败，正在重试")
+                    self.logger.debug(f"[{thread_name}] 课程 {course} 等待 {self.interval}s 后重新入队")
+                    if not self.stop_event.wait(self.interval) and not self.stop_event.is_set():
+                        self.course_queue.put(course)
+                    else:
+                        exit_reason = "收到停止信号"
+                        break
+        finally:
+            self._close_worker_session()
+            self.logger.debug(f"[{thread_name}] 工作线程退出，原因: {exit_reason}")
 
     def selectStart(self):
         self.session_expired = False

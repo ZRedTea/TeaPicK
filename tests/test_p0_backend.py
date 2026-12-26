@@ -1,6 +1,8 @@
 import io
 import logging
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -8,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import requests
 from selenium.common.exceptions import NoSuchWindowException, TimeoutException
 
 from src.TeaPicK.handlers.LoginHandler import LoginHandler
@@ -15,6 +18,7 @@ from src.TeaPicK.managers import LogManager as log_manager_mod
 from src.TeaPicK.models.CourseModel import CourseModel
 from src.TeaPicK.modules.LoginModule import LoginModule
 from src.TeaPicK.modules.SelectModule import SelectModule
+from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
 
 
@@ -404,6 +408,106 @@ class TestDebugLogs(unittest.TestCase):
         self.assertTrue(any("准备请求课程数据" in m for m in debug_msgs))
         self.assertTrue(any("课程数据响应" in m for m in debug_msgs))
         self.assertTrue(any("已写入课程数据缓存文件" in m for m in debug_msgs))
+
+
+class TestRemainingP0(unittest.TestCase):
+    def test_course_model_is_selected_callable_and_updated(self):
+        course = CourseModel("测试课", "NO-1", groupId="7478")
+        self.assertFalse(course.isSelected())
+        self.assertEqual(course.getGroupId(), "7478")
+        course.Selected()
+        self.assertTrue(course.isSelected())
+        course.setSelected(False)
+        self.assertFalse(course.isSelected())
+
+        session = MagicMock()
+        session.headers = {}
+        session.cookies = {}
+        session.post.return_value = _make_response(SUCCESS_HTML)
+        course.setCourseId("1001")
+        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
+            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        ):
+            SelectModule(session, [course], interval=0.0).selectStart()
+        self.assertTrue(course.isSelected())
+
+    def test_config_util_website_config_validation(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch.object(ConfigUtil, "_get_config_dir", return_value=tmpdir):
+                with self.assertRaises(FileNotFoundError):
+                    ConfigUtil.get_website_config("websiteConfig.ini")
+
+                ini_path = Path(tmpdir) / "websiteConfig.ini"
+                ini_path.write_text(
+                    "[website]\n"
+                    "loginURL=https://jwxt.example.edu/eams/loginExt.action\n"
+                    "courseDataURL=https://jwxt.example.edu/eams/stdElectCourse!data.action\n"
+                    "courseSelectURL=https://jwxt.example.edu/eams/stdElectCourse!batchOperator.action\n"
+                    "profile=\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaises(ValueError):
+                    ConfigUtil.get_website_config("websiteConfig.ini", require_profile=True)
+                cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)
+                self.assertEqual(cfg["loginurl"], "https://jwxt.example.edu/eams/loginExt.action")
+
+                ini_path.write_text("[other]\nkey=val\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)
+
+    def test_select_module_uses_distinct_thread_local_real_sessions(self):
+        base_session = requests.Session()
+        base_session.cookies.set("JSESSIONID", "BASE_COOKIE_123456", domain="jwxt.example.edu")
+        seen_session_ids = []
+        seen_lock = threading.Lock()
+        barrier = threading.Barrier(2)
+
+        def fake_session_post(self_sess, url, data=None, params=None, headers=None, timeout=None):
+            with seen_lock:
+                seen_session_ids.append(id(self_sess))
+            try:
+                barrier.wait(timeout=1.0)
+            except threading.BrokenBarrierError:
+                pass
+            return _make_response(SUCCESS_HTML)
+
+        courses = [_make_course("课1", "NO-1", "1001"), _make_course("课2", "NO-2", "1002")]
+        with patch("src.TeaPicK.modules.SelectModule.LogManager", return_value=_make_mock_logger()), patch(
+            "src.TeaPicK.modules.SelectModule.ConfigUtil.readConfigFile", return_value=_default_website_cfg()
+        ), patch.object(requests.Session, "post", autospec=True, side_effect=fake_session_post):
+            module = SelectModule(base_session, courses, interval=0.0)
+            module.selectStart()
+        base_session.close()
+
+        self.assertEqual(len(seen_session_ids), 2)
+        self.assertEqual(len(set(seen_session_ids)), 2)
+        self.assertNotIn(id(base_session), seen_session_ids)
+
+    def test_dual_mode_application_import_smoke(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        proc_mod = subprocess.run(
+            [sys.executable, "-c", "import src.TeaPicK.application as app; assert callable(app.run)"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc_mod.returncode, 0, msg=proc_mod.stderr)
+
+        script_check = (
+            "import runpy, sys; "
+            f"sys.path.remove({str(repo_root)!r}) if {str(repo_root)!r} in sys.path else None; "
+            "ns = runpy.run_path('src/TeaPicK/application.py', run_name='not_main'); "
+            "assert callable(ns['run'])"
+        )
+        proc_script = subprocess.run(
+            [sys.executable, "-c", script_check],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc_script.returncode, 0, msg=proc_script.stderr)
 
 
 if __name__ == "__main__":

@@ -45,10 +45,33 @@ class ConfigUtil:
         :param configType:
         :return: configToDict
         """
-        filePath = ConfigUtil._get_config_path(filePath)
+        full_path = ConfigUtil._get_config_path(filePath)
+        if not os.path.exists(full_path):
+            raise FileNotFoundError(f"配置文件不存在: {full_path}")
         cfg = configparser.ConfigParser()
-        cfg.read(filePath, encoding='utf-8')
+        cfg.read(full_path, encoding='utf-8')
+        if not cfg.has_section(configType):
+            raise ValueError(f"配置文件 {filePath} 缺少配置节 [{configType}]")
         return dict(cfg.items(configType))
+
+    @classmethod
+    def get_website_config(cls, filePath: str = "websiteConfig.ini", require_profile: bool = True) -> dict:
+        """读取并校验站点配置，确保必填字段存在且非空。"""
+        cfg = cls.readConfigFile(filePath, "website")
+        required_keys = ["loginurl", "coursedataurl", "courseselecturl"]
+        if require_profile:
+            required_keys.append("profile")
+
+        missing_or_empty = []
+        for key in required_keys:
+            val = cfg.get(key)
+            if val is None or str(val).strip() == "":
+                missing_or_empty.append(key)
+
+        if missing_or_empty:
+            joined = ", ".join(missing_or_empty)
+            raise ValueError(f"配置文件 {filePath} 的 [website] 缺少或未填写必填字段: {joined}")
+        return cfg
 
     @staticmethod
     def readListConfigFile(filePath: str, configType: str):
@@ -58,24 +81,33 @@ class ConfigUtil:
         :param configType:
         :return: configToList
         """
-        filePath = ConfigUtil._get_config_path(filePath)
-        cfg = configparser.ConfigParser()
-        cfg.read(filePath, encoding='utf-8')
-        configDict = dict(cfg.items(configType))
+        configDict = ConfigUtil.readConfigFile(filePath, configType)
         return [item.strip() for item in configDict.values()]
 
     @staticmethod
     def readJsonCourseConfigFile(filePath: str):
-        filePath = ConfigUtil._get_config_path(filePath)
-        with open(filePath, 'r', encoding='utf-8') as f:
+        full_path = ConfigUtil._get_config_path(filePath)
+        if not os.path.exists(full_path):
+            raise FileNotFoundError(f"课程配置文件不存在: {full_path}")
+        with open(full_path, 'r', encoding='utf-8') as f:
             data = json.load(f)
+
+        if not isinstance(data, dict) or "course" not in data or not isinstance(data["course"], dict):
+            raise ValueError(f"课程配置文件 {filePath} 格式错误：缺少有效的 'course' 对象")
 
         courses = data['course']
         courseList = []
 
-        for course_key in courses:
-            course = courses[course_key]
-            temp = CourseModel(course["courseName"], course["courseNo"])
+        for course_key, course in courses.items():
+            if not isinstance(course, dict):
+                raise ValueError(f"课程配置项 {course_key} 格式错误：应为对象")
+            course_name = str(course.get("courseName", "")).strip()
+            course_no = str(course.get("courseNo", "")).strip()
+            if not course_no:
+                raise ValueError(f"课程配置项 {course_key} 缺少有效的 courseNo")
+            raw_group_id = course.get("groupId")
+            group_id = str(raw_group_id).strip() if raw_group_id not in (None, "") else None
+            temp = CourseModel(course_name or course_no, course_no, groupId=group_id)
             courseList.append(temp)
 
         return courseList

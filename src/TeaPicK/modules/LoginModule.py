@@ -13,7 +13,7 @@ class LoginModule:
     def __init__(self, browser_type):
         self.logger = LogManager("登录模块")
         self.session = None
-        self.url = ConfigUtil.readConfigFile("websiteConfig.ini", "website")["loginurl"]
+        self.url = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)["loginurl"]
         self.logger.debug(f"初始化登录模块: browser={browser_type}, login_url={self.url}")
 
         self.loginHandler = LoginHandler(self.url, browser_type)
