@@ -3,7 +3,9 @@ import colorlog
 import datetime
 import os
 
+from src.TeaPicK.managers.MessageManager import MessageManager
 from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from src.TeaPicK.utils.PathUtil import PathUtil
 
 CRITI = 50
 ERROR = 40
@@ -79,6 +81,23 @@ class TruncateColoredFormatter(colorlog.ColoredFormatter):
 
 logging.setLoggerClass(MyLogger)
 
+class BusLogHandler(logging.Handler):
+    """将结构化日志事件发布到 MessageManager，供前端实时订阅。"""
+
+    def emit(self, record):
+        try:
+            event = {
+                "timestamp": datetime.datetime.fromtimestamp(record.created).strftime("%Y-%m-%d %H:%M:%S"),
+                "logger": record.name,
+                "level": record.levelname,
+                "message": record.getMessage(),
+                "filename": record.filename,
+            }
+            MessageManager.publish(event)
+        except Exception:
+            self.handleError(record)
+
+
 def getLogger(name, level=DEBUG, log_format=None):
     """
     获取自定义日志记录器
@@ -117,8 +136,10 @@ def getLogger(name, level=DEBUG, log_format=None):
         normal_handler.setFormatter(normal_formatter)
         normal_handler.setLevel(INFO)
 
+        log_name = ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')['logname']
+        log_path = PathUtil.get_logs_dir() / f"{log_name} {datetime.datetime.now().strftime('%Y-%m-%d')}.log"
         debug_handler = logging.FileHandler(
-            f"{ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')['logname']} {datetime.datetime.now().strftime('%Y-%m-%d')}.log",
+            str(log_path),
             mode='a',
             encoding='utf-8',
         )
@@ -128,14 +149,26 @@ def getLogger(name, level=DEBUG, log_format=None):
         debug_handler.setFormatter(debug_formatter)
         debug_handler.setLevel(DEBUG)
 
+        bus_handler = BusLogHandler()
+        bus_handler.setLevel(INFO)
+
         logger.addHandler(normal_handler)
         logger.addHandler(debug_handler)
+        logger.addHandler(bus_handler)
 
     return logger
 
 class LogManager():
     def __init__(self, name : str):
         self.logger = getLogger(name)
+
+    @staticmethod
+    def add_listener(callback):
+        MessageManager.subscribe(callback)
+
+    @staticmethod
+    def remove_listener(callback):
+        MessageManager.unsubscribe(callback)
 
     def criti(self, msg, stacklevel=1):
         self.logger.criti(msg, stacklevel=stacklevel + 1)

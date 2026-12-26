@@ -7,6 +7,7 @@ from requests import Session
 from src.TeaPicK.managers.LogManager import LogManager
 from src.TeaPicK.models.CourseModel import CourseModel
 from src.TeaPicK.utils.ConfigUtil import ConfigUtil
+from src.TeaPicK.utils.PathUtil import PathUtil
 
 REQUEST_TIMEOUT_SECONDS = (5, 15)
 
@@ -83,29 +84,36 @@ class CourseIdUtil:
             logger.error("课程数据请求被重定向到登录页，请重新完成模拟登录")
             raise RuntimeError("课程数据请求被重定向到登录页，请重新完成模拟登录")
         response.raise_for_status()
-        with open("course_data.action", "w", encoding="utf-8") as f:
-            f.write(response.text)
-        logger.debug(f"已写入课程数据缓存文件: {os.path.abspath('course_data.action')}")
+        cache_path = PathUtil.get_course_data_cache_path()
+        cache_path.write_text(response.text, encoding="utf-8")
+        logger.debug(f"已写入课程数据缓存文件: {cache_path}")
         return response.text
 
     @staticmethod
-    def getCourseId(session: Session, course: CourseModel):
+    def getCourseIdFromData(course_data: str, course: CourseModel):
         logger = CourseIdUtil._get_logger()
         courseNo = course.getCourseNo()
-
-        if not os.path.exists("course_data.action"):
-            logger.error("未找到课程数据缓存文件 course_data.action")
-            raise Exception("未找到文件")
-
-        with open("course_data.action", "r", encoding="utf-8") as f:
-            courseData = f.read()
-
-        logger.debug(f"开始解析课程 {course}，缓存文本长度={len(courseData)}")
-        id = CourseIdUtil.find_id_by_no(courseData, courseNo)
+        logger.debug(f"开始解析课程 {course}，文本长度={len(course_data)}")
+        id = CourseIdUtil.find_id_by_no(course_data, courseNo)
         if id is None:
             logger.warn(f"未在课程数据中找到课号 {courseNo} ({course.getCourseName()})")
-
         return id
+
+    @staticmethod
+    def getCourseId(session: Session, course: CourseModel, course_data: str | None = None, cache_path=None):
+        if course_data is not None:
+            return CourseIdUtil.getCourseIdFromData(course_data, course)
+
+        logger = CourseIdUtil._get_logger()
+        target_path = cache_path or PathUtil.get_course_data_cache_path()
+        if not os.path.exists(target_path):
+            logger.error(f"未找到课程数据缓存文件 {target_path}")
+            raise FileNotFoundError(f"未找到课程数据缓存文件: {target_path}")
+
+        with open(target_path, "r", encoding="utf-8") as f:
+            courseData = f.read()
+
+        return CourseIdUtil.getCourseIdFromData(courseData, course)
 
 
 

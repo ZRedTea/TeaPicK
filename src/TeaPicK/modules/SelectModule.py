@@ -1,3 +1,4 @@
+import inspect
 import queue
 import threading
 import time
@@ -37,11 +38,22 @@ class SelectModule:
         self.lasttime = 0.0
         self.stop_event = stop_event or threading.Event()
         self.status_callback = status_callback
+        self._callback_accepts_detail = self._detect_callback_detail(status_callback)
         self.session_expired = False
+        self._last_details = {}
         self.course_queue = queue.Queue()
         self._state_lock = threading.Lock()
         self._remaining_courses = 0
         self._thread_local = threading.local()
+        self._summary = {
+            "total": len(self.courseList),
+            "valid": 0,
+            "skipped": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "session_expired": False,
+            "stopped": False,
+        }
 
         self.logger.debug(
             f"初始化参数: url={self.url}, profile={self.profile}, referer={self.referer}, "
@@ -106,9 +118,33 @@ class SelectModule:
             finally:
                 self._thread_local.session = None
 
-    def _update_course_status(self, course, status):
+    @staticmethod
+    def _detect_callback_detail(callback) -> bool:
+        if callback is None:
+            return False
+        try:
+            sig = inspect.signature(callback)
+        except (TypeError, ValueError):
+            return False
+        params = list(sig.parameters.values())
+        if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params):
+            return True
+        positional = [
+            p for p in params
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        return len(positional) >= 3
+
+    def _update_course_status(self, course, status, detail: str = ""):
         if self.status_callback is not None:
-            self.status_callback(course, status)
+            if self._callback_accepts_detail:
+                self.status_callback(course, status, detail)
+            else:
+                self.status_callback(course, status)
+
+    def get_summary(self) -> dict:
+        with self._state_lock:
+            return dict(self._summary)
 
     @staticmethod
     def _is_login_redirect(response) -> bool:
@@ -118,14 +154,14 @@ class SelectModule:
         response_url = (getattr(response, "url", "") or "").lower()
         return "loginext.action" in response_url or "/login" in response_url
 
-    def isSuccess(self, response):
+    def parse_response(self, response) -> tuple[int, str]:
         if self._is_login_redirect(response):
             self.logger.debug(
                 f"检测到登录页重定向: status={getattr(response, 'status_code', None)}, "
                 f"url={getattr(response, 'url', '')}"
             )
             self.logger.error("抢课请求被重定向到登录页，登录会话已失效！")
-            return 401
+            return 401, "登录会话已失效"
 
         soup = BeautifulSoup(response.text, "html.parser")
         result_div = soup.find(
@@ -136,21 +172,25 @@ class SelectModule:
         if not result_div:
             self.logger.warn("未找到对应消息!")
             self.logger.debug(f"未找到提示节点，响应摘要(前500字符): {(response.text or '')[:500]}")
-            return 404
+            return 404, "未找到对应消息"
 
         result_text = result_div.get_text(strip=True)
 
         if "成功" in result_text:
             self.logger.debug(f"选课响应解析结果: code=200, text={result_text}")
             self.logger.compe("抢课成功!")
-            return 200
+            return 200, result_text
         if "已经选过" in result_text:
             self.logger.debug(f"选课响应解析结果: code=201, text={result_text}")
             self.logger.info("已经选过!")
-            return 201
+            return 201, result_text
         self.logger.debug(f"选课响应解析结果: code=400, text={result_text}")
         self.logger.info(f"抢课失败!原因:{result_text}")
-        return 400
+        return 400, result_text
+
+    def isSuccess(self, response):
+        code, _ = self.parse_response(response)
+        return code
 
     def _wait_for_rate_limit(self) -> bool:
         with self.timelock:
@@ -205,18 +245,28 @@ class SelectModule:
                     timeout=REQUEST_TIMEOUT_SECONDS,
                 )
                 elapsed_ms = int((time.monotonic() - start) * 1000)
-                result = self.isSuccess(response)
+                result, detail = self.parse_response(response)
                 self.logger.debug(
                     f"[{thread_name}] POST响应 status={getattr(response, 'status_code', None)}, "
-                    f"url={getattr(response, 'url', '')}, result={result}, 耗时={elapsed_ms}ms"
+                    f"url={getattr(response, 'url', '')}, result={result}, detail={detail}, 耗时={elapsed_ms}ms"
                 )
                 if result == 200:
+                    with self._state_lock:
+                        self._last_details[course.getCourseNo()] = detail
                     return "success"
                 if result == 201:
+                    with self._state_lock:
+                        self._last_details[course.getCourseNo()] = detail
                     return "already_selected"
                 if result == 401:
+                    with self._state_lock:
+                        self._last_details[course.getCourseNo()] = detail
                     return "session_expired"
+                with self._state_lock:
+                    self._last_details[course.getCourseNo()] = detail
             except Exception as e:
+                with self._state_lock:
+                    self._last_details[course.getCourseNo()] = str(e)
                 if attempt < max_retries:
                     self.logger.warn(f"选课请求异常，准备重试 ({attempt}/{max_retries}): {e}")
                 else:
@@ -241,16 +291,22 @@ class SelectModule:
 
                 self.logger.debug(f"[{thread_name}] 出队课程: {course} (id={course.getCourseId()})")
                 outcome = self.SelectMethod(course)
+                detail = self._last_details.get(course.getCourseNo(), "")
                 if outcome in ("success", "already_selected"):
                     course.Selected()
-                    self._update_course_status(course, "success")
+                    self._update_course_status(course, "success", detail)
                     self.logger.compe(f"{course} 抢课成功")
                     with self._state_lock:
                         self._remaining_courses -= 1
+                        self._summary["succeeded"] += 1
                 elif outcome == "session_expired":
                     self.session_expired = True
-                    self._update_course_status(course, "failed")
+                    self._update_course_status(course, "failed", detail or "登录会话已失效")
                     self.logger.error(f"{course} 抢课中止：登录会话已失效，请重新登录")
+                    with self._state_lock:
+                        self._summary["failed"] += 1
+                        self._summary["session_expired"] = True
+                        self._summary["stopped"] = True
                     self.stop_event.set()
                     exit_reason = "会话失效"
                     break
@@ -258,7 +314,7 @@ class SelectModule:
                     exit_reason = "收到停止信号"
                     break
                 else:
-                    self._update_course_status(course, "retrying")
+                    self._update_course_status(course, "retrying", detail)
                     self.logger.info(f"{course} 抢课失败，正在重试")
                     self.logger.debug(f"[{thread_name}] 课程 {course} 等待 {self.interval}s 后重新入队")
                     if not self.stop_event.wait(self.interval) and not self.stop_event.is_set():
@@ -272,6 +328,7 @@ class SelectModule:
 
     def selectStart(self):
         self.session_expired = False
+        self._last_details = {}
         valid_courses = []
         skipped_count = 0
         for course in self.courseList:
@@ -279,9 +336,20 @@ class SelectModule:
             if course_id is None or str(course_id).strip() == "":
                 skipped_count += 1
                 self.logger.error(f"课程 {course} 未获取到有效 courseId，已跳过")
-                self._update_course_status(course, "failed")
+                self._update_course_status(course, "failed", "未获取到有效 courseId")
                 continue
             valid_courses.append(course)
+
+        with self._state_lock:
+            self._summary = {
+                "total": len(self.courseList),
+                "valid": len(valid_courses),
+                "skipped": skipped_count,
+                "succeeded": 0,
+                "failed": skipped_count,
+                "session_expired": False,
+                "stopped": False,
+            }
 
         thread_count = min(len(valid_courses), 8)
         self.logger.debug(
@@ -307,6 +375,10 @@ class SelectModule:
 
         for thread in threads:
             thread.join()
+
+        with self._state_lock:
+            self._summary["session_expired"] = self.session_expired
+            self._summary["stopped"] = self.stop_event.is_set()
 
         self.logger.debug(
             f"抢课任务结束: session_expired={self.session_expired}, stopped={self.stop_event.is_set()}"

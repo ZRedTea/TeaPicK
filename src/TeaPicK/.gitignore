@@ -5,3 +5,4 @@ __pycache__
 *.log
 *.action
 browser-profiles/
+cache/

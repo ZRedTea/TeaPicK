@@ -3,6 +3,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from requests.cookies import RequestsCookieJar
@@ -23,6 +24,7 @@ from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.microsoft import EdgeChromiumDriverManager
 
 from src.TeaPicK.managers.LogManager import LogManager
+from src.TeaPicK.utils.PathUtil import PathUtil
 
 class LoginHandler:
     def __init__(self, login_url, browser_type="chrome"):
@@ -32,6 +34,7 @@ class LoginHandler:
         self.driver = None
         self.session = None
         self.user_data_dir = None
+        self.detected_profile_id = None
 
     @staticmethod
     def _find_local_driver(driver_name):
@@ -58,15 +61,21 @@ class LoginHandler:
             raise ValueError(f"不支持的浏览器类型: {self.browser_type}")
 
     @staticmethod
+    def extract_profile_id(url: str) -> str | None:
+        """从选课页 URL 中解析 electionProfile.id 或 profileId。"""
+        if not url:
+            return None
+        query = parse_qs(urlparse(url).query)
+        for key in ("electionProfile.id", "profileId"):
+            values = query.get(key)
+            if values and values[0].strip():
+                return values[0].strip()
+        return None
+
+    @staticmethod
     def _get_profile_root() -> Path:
         """获取浏览器隔离配置目录，兼容源码环境和打包环境。"""
-        if getattr(sys, "frozen", False):
-            base_dir = Path(sys.executable).resolve().parent
-        else:
-            base_dir = Path(__file__).resolve().parents[1]
-        profile_root = base_dir / "browser-profiles"
-        profile_root.mkdir(parents=True, exist_ok=True)
-        return profile_root
+        return PathUtil.get_profiles_dir()
 
     @staticmethod
     def _mask_value(value: str) -> str:
@@ -307,7 +316,10 @@ class LoginHandler:
                 find_course_selection_tab
             )
             elapsed_ms = int((time.monotonic() - start) * 1000)
-            self.logger.debug(f"命中选课页面 URL: {matched_url} (耗时 {elapsed_ms}ms)")
+            self.detected_profile_id = self.extract_profile_id(matched_url)
+            self.logger.debug(
+                f"命中选课页面 URL: {matched_url}, detected_profile_id={self.detected_profile_id} (耗时 {elapsed_ms}ms)"
+            )
             self.logger.info("检测到选课页面，选课会话已初始化")
             return True
         except TimeoutException as error:

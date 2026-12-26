@@ -2,8 +2,11 @@ import configparser
 import json
 import os
 import sys
+import tempfile
+from pathlib import Path
 
 from src.TeaPicK.models.CourseModel import CourseModel
+from src.TeaPicK.utils.PathUtil import PathUtil
 
 
 class ConfigUtil:
@@ -15,21 +18,21 @@ class ConfigUtil:
     @staticmethod
     def _get_config_dir():
         """获取配置文件目录，支持打包环境"""
-        if getattr(sys, 'frozen', False):
-            # 打包后的可执行文件
-            # 配置文件在可执行文件同级的 config 目录
-            base_dir = os.path.dirname(sys.executable)
-            config_dir = os.path.join(base_dir, 'config')
-        else:
-            # 开发环境
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-            parent_dir = os.path.dirname(current_dir)
-            config_dir = os.path.join(parent_dir, 'config')
+        return str(PathUtil.get_config_dir())
 
-        # 如果 config 目录不存在，则创建
-        if not os.path.exists(config_dir):
-            os.makedirs(config_dir)
-        return config_dir
+    @staticmethod
+    def _atomic_write_text(path: Path, content: str) -> None:
+        """使用临时文件 + os.replace 原子写入文本，避免配置写入中途损坏。"""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+                tmp_file.write(content)
+            os.replace(tmp_name, path)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.remove(tmp_name)
+            raise
 
     @staticmethod
     def _get_config_path(filePath: str):
@@ -111,6 +114,84 @@ class ConfigUtil:
             courseList.append(temp)
 
         return courseList
+
+    @classmethod
+    def save_website_config(cls, updates: dict, filePath: str = "websiteConfig.ini") -> dict:
+        """保存或更新 websiteConfig.ini 的 [website] 配置节，保留未修改字段。"""
+        target = Path(cls._get_config_path(filePath))
+        cfg = configparser.ConfigParser()
+        cfg.optionxform = str
+        if target.exists():
+            cfg.read(target, encoding="utf-8")
+        if not cfg.has_section("website"):
+            cfg.add_section("website")
+
+        existing_lower = {k.lower(): k for k in cfg.options("website")}
+        canonical_names = {
+            "loginurl": "loginURL",
+            "coursedataurl": "courseDataURL",
+            "courseselecturl": "courseSelectURL",
+            "profile": "profile",
+        }
+        for key, value in updates.items():
+            lower_key = key.lower()
+            actual_key = existing_lower.get(lower_key, canonical_names.get(lower_key, key))
+            cfg.set("website", actual_key, str(value).strip())
+            existing_lower[lower_key] = actual_key
+
+        from io import StringIO
+        buf = StringIO()
+        cfg.write(buf)
+        cls._atomic_write_text(target, buf.getvalue())
+        return {k.lower(): v for k, v in cfg.items("website")}
+
+    @classmethod
+    def update_profile_id(cls, profile_id: str, filePath: str = "websiteConfig.ini") -> str:
+        """校验并更新 websiteConfig.ini 中的 profileId。"""
+        cleaned = str(profile_id).strip()
+        if not cleaned:
+            raise ValueError("profile_id 不能为空")
+        cls.save_website_config({"profile": cleaned}, filePath=filePath)
+        return cleaned
+
+    @classmethod
+    def save_course_list(cls, courses: list, filePath: str = "courseList.json") -> list:
+        """保存课程列表到 courseList.json，按 courseNo 去重。"""
+        target = Path(cls._get_config_path(filePath))
+        seen = set()
+        payload = {"course": {}}
+        saved_items = []
+        idx = 1
+
+        for item in courses:
+            if isinstance(item, CourseModel):
+                name = item.getCourseName()
+                course_no = item.getCourseNo()
+                group_id = item.getGroupId()
+            elif isinstance(item, dict):
+                name = item.get("courseName", "")
+                course_no = item.get("courseNo", "")
+                group_id = item.get("groupId")
+            else:
+                raise TypeError(f"不支持的课程项类型: {type(item).__name__}")
+
+            course_no = str(course_no).strip()
+            name = str(name).strip() or course_no
+            if not course_no:
+                raise ValueError("课程项缺少有效的 courseNo")
+            if course_no in seen:
+                continue
+            seen.add(course_no)
+
+            entry = {"courseName": name, "courseNo": course_no}
+            if group_id not in (None, ""):
+                entry["groupId"] = str(group_id).strip()
+            payload["course"][f"course{idx}"] = entry
+            saved_items.append(entry)
+            idx += 1
+
+        cls._atomic_write_text(target, json.dumps(payload, ensure_ascii=False, indent=4) + "\n")
+        return saved_items
 
     @staticmethod
     def check_and_create_default_configs():

@@ -27,14 +27,14 @@ class CourseModule:
 
         if progress_callback is not None:
             progress_callback("正在下载课程数据…")
-        CourseIdUtil.getCourseJson(self.session)
+        course_data = CourseIdUtil.getCourseJson(self.session)
         if progress_callback is not None:
             progress_callback("课程数据下载完成，正在匹配课程序号…")
 
         matched = 0
         unmatched = 0
         for course in courseList:
-            id = CourseIdUtil.getCourseId(self.session, course)
+            id = CourseIdUtil.getCourseId(self.session, course, course_data=course_data)
             course.setCourseId(id)
             if id is not None:
                 matched += 1

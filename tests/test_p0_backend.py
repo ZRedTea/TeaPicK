@@ -20,6 +20,7 @@ from src.TeaPicK.modules.LoginModule import LoginModule
 from src.TeaPicK.modules.SelectModule import SelectModule
 from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 from src.TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from src.TeaPicK.utils.PathUtil import PathUtil
 
 
 SUCCESS_HTML = '<div style="width:85%;text-align:left;margin:auto">选课成功</div>'
@@ -289,7 +290,7 @@ class TestLogManagerP0(unittest.TestCase):
                 with patch(
                     "src.TeaPicK.managers.LogManager.ConfigUtil.readConfigFile",
                     return_value={"logname": "TestDebugLog"},
-                ):
+                ), patch.object(PathUtil, "get_logs_dir", return_value=Path(tmpdir)):
                     mgr = log_manager_mod.LogManager(logger_name)
                     self.assertFalse(mgr.logger.propagate)
 
@@ -397,6 +398,10 @@ class TestDebugLogs(unittest.TestCase):
                     with patch(
                         "src.TeaPicK.utils.CourseIdUtil.ConfigUtil.readConfigFile",
                         return_value=_default_website_cfg(),
+                    ), patch.object(
+                        PathUtil,
+                        "get_course_data_cache_path",
+                        return_value=Path(tmpdir) / "course_data.action",
                     ):
                         CourseIdUtil.getCourseJson(fake_session)
             finally:
