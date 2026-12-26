@@ -11,6 +11,11 @@ from requests.cookies import RequestsCookieJar
 
 from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.models.SelectionTypes import (
+    SelectionStatus,
+    SelectOutcome,
+    SelectResultCode,
+)
 from TeaPicK.utils.ConfigUtil import ConfigUtil
 
 REQUEST_TIMEOUT_SECONDS = 15
@@ -197,14 +202,14 @@ class SelectModule:
             return False
         return any(kw in result_text for kw in NON_RETRYABLE_KEYWORDS)
 
-    def parse_response(self, response) -> tuple[int, str]:
+    def parse_response(self, response) -> tuple[SelectResultCode, str]:
         if self._is_login_redirect(response):
             self.logger.debug(
                 f"检测到登录页重定向: status={getattr(response, 'status_code', None)}, "
                 f"url={getattr(response, 'url', '')}"
             )
             self.logger.error("抢课请求被重定向到登录页，登录会话已失效！")
-            return 401, "登录会话已失效"
+            return SelectResultCode.SESSION_EXPIRED, "登录会话已失效"
 
         soup = BeautifulSoup(response.text, "html.parser")
         result_div = soup.find(
@@ -215,27 +220,27 @@ class SelectModule:
         if not result_div:
             self.logger.warn("未找到对应消息!")
             self.logger.debug(f"未找到提示节点，响应摘要(前500字符): {(response.text or '')[:500]}")
-            return 404, "未找到对应消息"
+            return SelectResultCode.NOT_FOUND, "未找到对应消息"
 
         result_text = result_div.get_text(strip=True)
 
         if "成功" in result_text:
             self.logger.debug(f"选课响应解析结果: code=200, text={result_text}")
             self.logger.compe("抢课成功!")
-            return 200, result_text
+            return SelectResultCode.SUCCESS, result_text
         if "已经选过" in result_text:
             self.logger.debug(f"选课响应解析结果: code=201, text={result_text}")
             self.logger.info("已经选过!")
-            return 201, result_text
+            return SelectResultCode.ALREADY_SELECTED, result_text
         if self.stop_on_permanent_failure and self._is_permanent_failure(result_text):
             self.logger.debug(f"选课响应解析结果: code=409(不可重试), text={result_text}")
             self.logger.error(f"抢课失败(不可重试): {result_text}")
-            return 409, result_text
+            return SelectResultCode.PERMANENT_FAILED, result_text
         self.logger.debug(f"选课响应解析结果: code=400, text={result_text}")
         self.logger.info(f"抢课失败!原因:{result_text}")
-        return 400, result_text
+        return SelectResultCode.FAILED, result_text
 
-    def isSuccess(self, response):
+    def isSuccess(self, response) -> SelectResultCode:
         code, _ = self.parse_response(response)
         return code
 
@@ -255,7 +260,7 @@ class SelectModule:
             self.lasttime = time.time()
             return True
 
-    def SelectMethod(self, course: CourseModel, max_retries: int = MAX_RETRY_COUNT) -> str:
+    def SelectMethod(self, course: CourseModel, max_retries: int = MAX_RETRY_COUNT) -> SelectOutcome:
         course_id = course.getCourseId()
         group_id = course.getGroupId()
         group_val = str(group_id).strip() if group_id not in (None, "") else "undefined"
@@ -272,13 +277,13 @@ class SelectModule:
 
         for attempt in range(1, max_retries + 1):
             if self.stop_event.is_set():
-                return "stopped"
+                return SelectOutcome.STOPPED
             try:
-                self._update_course_status(course, "selecting")
+                self._update_course_status(course, SelectionStatus.SELECTING)
                 self.logger.info(f"第 {attempt} 次尝试选课 {course.getCourseName()}")
 
                 if not self._wait_for_rate_limit():
-                    return "stopped"
+                    return SelectOutcome.STOPPED
 
                 self.logger.debug(
                     f"[{thread_name}] POST {self.url} params={params} data={data} "
@@ -297,24 +302,24 @@ class SelectModule:
                 result, detail = self.parse_response(response)
                 self.logger.debug(
                     f"[{thread_name}] POST响应 status={getattr(response, 'status_code', None)}, "
-                    f"url={getattr(response, 'url', '')}, result={result}, detail={detail}, 耗时={elapsed_ms}ms"
+                    f"url={getattr(response, 'url', '')}, result={int(result)}, detail={detail}, 耗时={elapsed_ms}ms"
                 )
-                if result == 200:
+                if result == SelectResultCode.SUCCESS:
                     with self._state_lock:
                         self._last_details[course.getCourseNo()] = detail
-                    return "success"
-                if result == 201:
+                    return SelectOutcome.SUCCESS
+                if result == SelectResultCode.ALREADY_SELECTED:
                     with self._state_lock:
                         self._last_details[course.getCourseNo()] = detail
-                    return "already_selected"
-                if result == 401:
+                    return SelectOutcome.ALREADY_SELECTED
+                if result == SelectResultCode.SESSION_EXPIRED:
                     with self._state_lock:
                         self._last_details[course.getCourseNo()] = detail
-                    return "session_expired"
-                if result == 409:
+                    return SelectOutcome.SESSION_EXPIRED
+                if result == SelectResultCode.PERMANENT_FAILED:
                     with self._state_lock:
                         self._last_details[course.getCourseNo()] = detail
-                    return "permanent_failed"
+                    return SelectOutcome.PERMANENT_FAILED
                 with self._state_lock:
                     self._last_details[course.getCourseNo()] = detail
             except Exception as e:
@@ -325,7 +330,7 @@ class SelectModule:
                 else:
                     self.logger.criti(f"发生错误{e}")
 
-        return "retry"
+        return SelectOutcome.RETRY
 
     def worker(self):
         thread_name = threading.current_thread().name
@@ -345,16 +350,16 @@ class SelectModule:
                 self.logger.debug(f"[{thread_name}] 出队课程: {course} (id={course.getCourseId()})")
                 outcome = self.SelectMethod(course)
                 detail = self._last_details.get(course.getCourseNo(), "")
-                if outcome in ("success", "already_selected"):
+                if outcome in (SelectOutcome.SUCCESS, SelectOutcome.ALREADY_SELECTED):
                     course.Selected()
-                    self._update_course_status(course, "success", detail)
+                    self._update_course_status(course, SelectionStatus.SUCCESS, detail)
                     self.logger.compe(f"{course} 抢课成功")
                     with self._state_lock:
                         self._remaining_courses -= 1
                         self._summary["succeeded"] += 1
-                elif outcome == "session_expired":
+                elif outcome == SelectOutcome.SESSION_EXPIRED:
                     self.session_expired = True
-                    self._update_course_status(course, "failed", detail or "登录会话已失效")
+                    self._update_course_status(course, SelectionStatus.FAILED, detail or "登录会话已失效")
                     self.logger.error(f"{course} 抢课中止：登录会话已失效，请重新登录")
                     with self._state_lock:
                         self._summary["failed"] += 1
@@ -363,17 +368,17 @@ class SelectModule:
                     self.stop_event.set()
                     exit_reason = "会话失效"
                     break
-                elif outcome == "permanent_failed":
-                    self._update_course_status(course, "failed", detail or "选课条件不满足")
+                elif outcome == SelectOutcome.PERMANENT_FAILED:
+                    self._update_course_status(course, SelectionStatus.FAILED, detail or "选课条件不满足")
                     self.logger.error(f"{course} 已停止重试：{detail or '选课条件不满足'}")
                     with self._state_lock:
                         self._remaining_courses -= 1
                         self._summary["failed"] += 1
-                elif outcome == "stopped":
+                elif outcome == SelectOutcome.STOPPED:
                     exit_reason = "收到停止信号"
                     break
                 else:
-                    self._update_course_status(course, "retrying", detail)
+                    self._update_course_status(course, SelectionStatus.RETRYING, detail)
                     self.logger.info(f"{course} 抢课失败，正在重试")
                     self.logger.debug(f"[{thread_name}] 课程 {course} 等待 {self.interval}s 后重新入队")
                     if not self.stop_event.wait(self.interval) and not self.stop_event.is_set():
@@ -395,7 +400,7 @@ class SelectModule:
             if course_id is None or str(course_id).strip() == "":
                 skipped_count += 1
                 self.logger.error(f"课程 {course} 未获取到有效 courseId，已跳过")
-                self._update_course_status(course, "failed", "未获取到有效 courseId")
+                self._update_course_status(course, SelectionStatus.FAILED, "未获取到有效 courseId")
                 continue
             valid_courses.append(course)
 
