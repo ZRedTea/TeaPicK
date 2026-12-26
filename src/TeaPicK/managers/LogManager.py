@@ -1,11 +1,19 @@
-import logging
-import colorlog
 import datetime
+import logging
 import os
+import time
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+import colorlog
 
 from TeaPicK.managers.MessageManager import MessageManager
 from TeaPicK.utils.ConfigUtil import ConfigUtil
 from TeaPicK.utils.PathUtil import PathUtil
+
+DEFAULT_MAX_BYTES_MB = 10
+DEFAULT_BACKUP_COUNT = 5
+DEFAULT_RETENTION_DAYS = 14
 
 CRITI = 50
 ERROR = 40
@@ -98,6 +106,45 @@ class BusLogHandler(logging.Handler):
             self.handleError(record)
 
 
+def _load_log_settings() -> tuple[str, int, int, int]:
+    """从 LogConfig.ini 读取日志前缀与轮转/清理策略，缺省或非法值回退至安全默认值。"""
+    cfg = ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')
+    log_name = str(cfg.get('logname', 'DebugLog')).strip() or 'DebugLog'
+
+    def _parse_int(key: str, default: int, minimum: int = 0) -> int:
+        raw = cfg.get(key)
+        if raw is None or str(raw).strip() == "":
+            return default
+        try:
+            value = int(str(raw).strip())
+            return value if value >= minimum else default
+        except ValueError:
+            return default
+
+    max_bytes_mb = _parse_int('maxbytesmb', DEFAULT_MAX_BYTES_MB, minimum=1)
+    backup_count = _parse_int('backupcount', DEFAULT_BACKUP_COUNT, minimum=1)
+    retention_days = _parse_int('retentiondays', DEFAULT_RETENTION_DAYS, minimum=0)
+    return log_name, max_bytes_mb * 1024 * 1024, backup_count, retention_days
+
+
+def cleanup_old_logs(logs_dir: Path, log_prefix: str, retention_days: int) -> int:
+    """清理超过 retention_days 天的历史日志文件，返回删除数量。"""
+    if retention_days <= 0 or not logs_dir.is_dir():
+        return 0
+    cutoff = time.time() - (retention_days * 86400)
+    removed = 0
+    for entry in logs_dir.glob(f"{log_prefix} *.log*"):
+        if not entry.is_file():
+            continue
+        try:
+            if entry.stat().st_mtime < cutoff:
+                entry.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def getLogger(name, level=DEBUG, log_format=None):
     """
     获取自定义日志记录器
@@ -136,11 +183,15 @@ def getLogger(name, level=DEBUG, log_format=None):
         normal_handler.setFormatter(normal_formatter)
         normal_handler.setLevel(INFO)
 
-        log_name = ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')['logname']
-        log_path = PathUtil.get_logs_dir() / f"{log_name} {datetime.datetime.now().strftime('%Y-%m-%d')}.log"
-        debug_handler = logging.FileHandler(
+        log_name, max_bytes, backup_count, retention_days = _load_log_settings()
+        logs_dir = PathUtil.get_logs_dir()
+        cleanup_old_logs(logs_dir, log_name, retention_days)
+        log_path = logs_dir / f"{log_name} {datetime.datetime.now().strftime('%Y-%m-%d')}.log"
+        debug_handler = RotatingFileHandler(
             str(log_path),
             mode='a',
+            maxBytes=max_bytes,
+            backupCount=backup_count,
             encoding='utf-8',
         )
         debug_formatter = TruncateColoredFormatter(
