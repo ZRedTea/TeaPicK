@@ -10,7 +10,9 @@ from requests.cookies import RequestsCookieJar
 from selenium import webdriver
 from selenium.common.exceptions import (
     NoSuchWindowException,
+    SessionNotCreatedException,
     TimeoutException,
+    UnexpectedAlertPresentException,
     WebDriverException,
 )
 from selenium.webdriver.chrome.options import Options as ChromeOptions
@@ -119,6 +121,40 @@ class LoginHandler:
             shutil.rmtree(self.user_data_dir, ignore_errors=True)
             self.user_data_dir = None
 
+    def _create_driver(
+        self,
+        browser_name: str,
+        driver_filename: str,
+        options,
+        driver_cls,
+        service_cls,
+        wdm_manager_cls,
+    ):
+        """优先使用本地驱动；缺失或版本不匹配时自动回退至 Selenium Manager 与 webdriver-manager。"""
+        driver_path = self._find_local_driver(driver_filename)
+        if driver_path is not None:
+            self.logger.debug(f"使用本地 {browser_name} 驱动: {driver_path}")
+            try:
+                return driver_cls(service=service_cls(executable_path=driver_path), options=options)
+            except (SessionNotCreatedException, WebDriverException) as local_err:
+                self.logger.warn(f"本地 {browser_name} 驱动启动失败或版本不匹配，正在自动获取新版驱动")
+                self.logger.debug(f"本地驱动失败详情 ({driver_path}): {local_err}")
+        else:
+            self.logger.debug(f"未找到本地 {driver_filename}，准备自动获取匹配版本驱动")
+
+        self.logger.info(f"正在自动获取匹配版本的 {browser_name} 驱动...")
+        try:
+            driver = driver_cls(options=options)
+            self.logger.debug(f"已通过 Selenium Manager 启动 {browser_name} 驱动")
+            return driver
+        except Exception as sm_err:
+            self.logger.warn(f"Selenium Manager 获取 {browser_name} 驱动失败，尝试回退到 webdriver-manager")
+            self.logger.debug(f"Selenium Manager 失败详情: {sm_err}")
+
+        installed_path = wdm_manager_cls().install()
+        self.logger.debug(f"webdriver-manager 已下载 {browser_name} 驱动: {installed_path}")
+        return driver_cls(service=service_cls(executable_path=installed_path), options=options)
+
     def _setup_chrome_driver(self):
         """设置Chrome浏览器驱动"""
         options = ChromeOptions()
@@ -129,17 +165,18 @@ class LoginHandler:
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option('useAutomationExtension', False)
+        options.add_experimental_option("detach", True)
+        options.set_capability("unhandledPromptBehavior", "ignore")
         self._add_isolated_profile(options)
 
-        # 使用webdriver-manager自动管理驱动
-        driver_path = self._find_local_driver("chromedriver.exe")
-        if driver_path is None:
-            self.logger.debug("未找到本地 chromedriver.exe，回退到 webdriver-manager 自动获取")
-            service = ChromeService(ChromeDriverManager().install())
-        else:
-            self.logger.debug(f"使用本地 Chrome 驱动: {driver_path}")
-            service = ChromeService(executable_path=driver_path)
-        self.driver = webdriver.Chrome(service=service, options=options)
+        self.driver = self._create_driver(
+            browser_name="Chrome",
+            driver_filename="chromedriver.exe",
+            options=options,
+            driver_cls=webdriver.Chrome,
+            service_cls=ChromeService,
+            wdm_manager_cls=ChromeDriverManager,
+        )
 
         # 修改webdriver属性，避免被检测
         self.driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
@@ -156,17 +193,18 @@ class LoginHandler:
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option('useAutomationExtension', False)
+        options.add_experimental_option("detach", True)
+        options.set_capability("unhandledPromptBehavior", "ignore")
         self._add_isolated_profile(options)
 
-        # 使用webdriver-manager自动管理驱动
-        driver_path = self._find_local_driver("msedgedriver.exe")
-        if driver_path is None:
-            self.logger.debug("未找到本地 msedgedriver.exe，回退到 webdriver-manager 自动获取")
-            service = EdgeService(EdgeChromiumDriverManager().install())
-        else:
-            self.logger.debug(f"使用本地 Edge 驱动: {driver_path}")
-            service = EdgeService(executable_path=driver_path)
-        self.driver = webdriver.Edge(service=service, options=options)
+        self.driver = self._create_driver(
+            browser_name="Edge",
+            driver_filename="msedgedriver.exe",
+            options=options,
+            driver_cls=webdriver.Edge,
+            service_cls=EdgeService,
+            wdm_manager_cls=EdgeChromiumDriverManager,
+        )
 
         # 修改webdriver属性，避免被检测
         self.driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
@@ -199,10 +237,21 @@ class LoginHandler:
             start = time.monotonic()
             self.logger.debug(f"等待登录跳转，初始URL: {initial_url}, timeout={timeout}s")
 
-            # 等待URL发生变化（表示登录成功跳转）
-            WebDriverWait(self.driver, timeout).until(
-                lambda driver: driver.current_url != initial_url
-            )
+            # 等待URL发生变化（表示登录成功跳转）；忽略登录过程中的 JS alert 弹窗
+            last_alert_text = None
+
+            def has_url_changed(driver):
+                nonlocal last_alert_text
+                try:
+                    return driver.current_url != initial_url
+                except UnexpectedAlertPresentException as alert_err:
+                    alert_text = getattr(alert_err, "alert_text", None) or str(alert_err)
+                    if alert_text != last_alert_text:
+                        last_alert_text = alert_text
+                        self.logger.debug(f"检测到网页弹窗，继续等待用户处理并登录: {alert_text}")
+                    return False
+
+            WebDriverWait(self.driver, timeout).until(has_url_changed)
 
             elapsed_ms = int((time.monotonic() - start) * 1000)
             self.logger.debug(f"登录跳转完成: {initial_url} -> {self.driver.current_url} (耗时 {elapsed_ms}ms)")
@@ -275,16 +324,25 @@ class LoginHandler:
         self.logger.info("请在浏览器中手动进入选课页面，程序会在页面打开后继续。")
         start = time.monotonic()
         last_logged_urls = None
+        last_alert_text = None
         matched_url = None
 
         def find_course_selection_tab(driver):
-            nonlocal last_logged_urls, matched_url
-            handles = list(driver.window_handles)
+            nonlocal last_logged_urls, last_alert_text, matched_url
+            try:
+                handles = list(driver.window_handles)
+            except UnexpectedAlertPresentException as alert_err:
+                alert_text = getattr(alert_err, "alert_text", None) or str(alert_err)
+                if alert_text != last_alert_text:
+                    last_alert_text = alert_text
+                    self.logger.debug(f"等待选课页时检测到网页弹窗，继续等待: {alert_text}")
+                return False
+
             if not handles:
                 raise NoSuchWindowException("所有浏览器窗口已关闭")
             try:
                 original_handle = driver.current_window_handle
-            except NoSuchWindowException:
+            except (NoSuchWindowException, UnexpectedAlertPresentException):
                 original_handle = None
 
             scanned_urls = []
@@ -298,6 +356,12 @@ class LoginHandler:
                         return True
                 except NoSuchWindowException:
                     continue
+                except UnexpectedAlertPresentException as alert_err:
+                    alert_text = getattr(alert_err, "alert_text", None) or str(alert_err)
+                    if alert_text != last_alert_text:
+                        last_alert_text = alert_text
+                        self.logger.debug(f"扫描标签页时检测到网页弹窗，继续等待: {alert_text}")
+                    return False
 
             url_tuple = tuple(scanned_urls)
             if url_tuple != last_logged_urls:
@@ -307,7 +371,7 @@ class LoginHandler:
             try:
                 if original_handle and original_handle in driver.window_handles:
                     driver.switch_to.window(original_handle)
-            except NoSuchWindowException:
+            except (NoSuchWindowException, UnexpectedAlertPresentException):
                 pass
             return False
 

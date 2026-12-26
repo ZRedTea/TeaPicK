@@ -11,7 +11,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import requests
-from selenium.common.exceptions import NoSuchWindowException, TimeoutException
+from selenium.common.exceptions import (
+    NoSuchWindowException,
+    SessionNotCreatedException,
+    TimeoutException,
+    UnexpectedAlertPresentException,
+)
 
 from src.TeaPicK.handlers.LoginHandler import LoginHandler
 from src.TeaPicK.managers import LogManager as log_manager_mod
@@ -278,6 +283,98 @@ class TestLoginP0(unittest.TestCase):
             self.assertFalse(stale_1.exists())
             self.assertFalse(stale_2.exists())
             self.assertTrue(unrelated.exists())
+
+    def test_create_driver_falls_back_to_selenium_manager(self):
+        mock_logger = _make_mock_logger()
+        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+            handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
+
+        fake_driver = MagicMock()
+        fake_driver_cls = MagicMock(side_effect=[SessionNotCreatedException("version 150 != 159"), fake_driver])
+        fake_service_cls = MagicMock()
+        fake_wdm_cls = MagicMock()
+
+        with patch.object(handler, "_find_local_driver", return_value="C:/old/chromedriver.exe"):
+            result = handler._create_driver(
+                "Chrome", "chromedriver.exe", MagicMock(), fake_driver_cls, fake_service_cls, fake_wdm_cls
+            )
+
+        self.assertIs(result, fake_driver)
+        self.assertEqual(fake_driver_cls.call_count, 2)
+        fake_wdm_cls.assert_not_called()
+
+    def test_create_driver_falls_back_to_webdriver_manager(self):
+        mock_logger = _make_mock_logger()
+        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+            handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
+
+        fake_driver = MagicMock()
+        fake_driver_cls = MagicMock(
+            side_effect=[
+                SessionNotCreatedException("version 150 != 159"),
+                RuntimeError("selenium manager failed"),
+                fake_driver,
+            ]
+        )
+        fake_service_cls = MagicMock()
+        fake_wdm_instance = MagicMock()
+        fake_wdm_instance.install.return_value = "C:/new/chromedriver.exe"
+        fake_wdm_cls = MagicMock(return_value=fake_wdm_instance)
+
+        with patch.object(handler, "_find_local_driver", return_value="C:/old/chromedriver.exe"):
+            result = handler._create_driver(
+                "Chrome", "chromedriver.exe", MagicMock(), fake_driver_cls, fake_service_cls, fake_wdm_cls
+            )
+
+        self.assertIs(result, fake_driver)
+        self.assertEqual(fake_driver_cls.call_count, 3)
+        fake_wdm_instance.install.assert_called_once()
+        fake_service_cls.assert_called_with(executable_path="C:/new/chromedriver.exe")
+
+    def test_setup_drivers_enable_detach_option(self):
+        captured = {}
+        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=_make_mock_logger()):
+            handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
+
+        def fake_create(browser_name, driver_filename, options, driver_cls, service_cls, wdm_manager_cls):
+            captured[browser_name] = options
+            return MagicMock()
+
+        with patch.object(handler, "_add_isolated_profile"), patch.object(
+            handler, "_create_driver", side_effect=fake_create
+        ):
+            handler._setup_chrome_driver()
+            handler._setup_edge_driver()
+
+        self.assertTrue(captured["Chrome"].experimental_options.get("detach"))
+        self.assertTrue(captured["Edge"].experimental_options.get("detach"))
+        self.assertEqual(captured["Chrome"].capabilities.get("unhandledPromptBehavior"), "ignore")
+        self.assertEqual(captured["Edge"].capabilities.get("unhandledPromptBehavior"), "ignore")
+
+    def test_wait_for_login_ignores_unexpected_alert_then_succeeds(self):
+        mock_logger = _make_mock_logger()
+        with patch("src.TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+            handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
+
+        driver = MagicMock()
+        driver.find_element.return_value = MagicMock()
+        urls = iter([
+            "https://jwxt.example.edu/eams/loginExt.action",
+            UnexpectedAlertPresentException(alert_text="用户名称不能为空"),
+            "https://jwxt.example.edu/eams/homeExt.action",
+            "https://jwxt.example.edu/eams/homeExt.action",
+        ])
+
+        def next_url(self_driver):
+            val = next(urls)
+            if isinstance(val, Exception):
+                raise val
+            return val
+
+        type(driver).current_url = property(next_url)
+        handler.driver = driver
+
+        self.assertTrue(handler.wait_for_login(timeout=5))
 
 
 class TestLogManagerP0(unittest.TestCase):
