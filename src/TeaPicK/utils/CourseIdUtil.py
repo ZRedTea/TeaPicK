@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -115,39 +116,167 @@ class CourseIdUtil:
 
         return CourseIdUtil.getCourseIdFromData(courseData, course)
 
+    @staticmethod
+    def _js_array_to_json(js_text: str) -> str:
+        """将 EAMS 返回的 JS 对象数组字面量转换为标准 JSON 字符串（零外部依赖）。"""
+        out = []
+        i = 0
+        n = len(js_text)
+        in_string = None  # "'" or '"'
+        expect_key = False
 
+        while i < n:
+            ch = js_text[i]
+            if in_string is not None:
+                if ch == "\\":
+                    if i + 1 < n:
+                        nxt = js_text[i + 1]
+                        if in_string == "'" and nxt == "'":
+                            out.append("'")
+                        elif nxt in ('"', "\\", "/", "b", "f", "n", "r", "t", "u"):
+                            out.append("\\" + nxt)
+                        else:
+                            out.append(nxt)
+                        i += 2
+                        continue
+                    out.append("\\\\")
+                    i += 1
+                    continue
+                if ch == in_string:
+                    out.append('"')
+                    in_string = None
+                    i += 1
+                    continue
+                if in_string == "'" and ch == '"':
+                    out.append('\\"')
+                    i += 1
+                    continue
+                if ch == "\n":
+                    out.append("\\n")
+                    i += 1
+                    continue
+                if ch == "\r":
+                    out.append("\\r")
+                    i += 1
+                    continue
+                if ch == "\t":
+                    out.append("\\t")
+                    i += 1
+                    continue
+                out.append(ch)
+                i += 1
+                continue
 
+            if ch in ("'", '"'):
+                in_string = ch
+                out.append('"')
+                expect_key = False
+                i += 1
+                continue
 
+            if ch == "{":
+                out.append(ch)
+                expect_key = True
+                i += 1
+                continue
 
+            if ch == ",":
+                out.append(ch)
+                expect_key = True
+                i += 1
+                continue
 
+            if ch in ("}", "]"):
+                out.append(ch)
+                expect_key = False
+                i += 1
+                continue
 
+            if expect_key and (ch.isalpha() or ch in ("_", "$")):
+                start = i
+                i += 1
+                while i < n and (js_text[i].isalnum() or js_text[i] in ("_", "$")):
+                    i += 1
+                ident = js_text[start:i]
+                j = i
+                while j < n and js_text[j].isspace():
+                    j += 1
+                if j < n and js_text[j] == ":":
+                    out.append(f'"{ident}"')
+                    expect_key = False
+                else:
+                    out.append(ident)
+                continue
 
+            out.append(ch)
+            i += 1
 
+        return "".join(out)
 
+    @classmethod
+    def parse_course_pool(cls, data_string: str) -> list[dict]:
+        """解析 stdElectCourse!data.action 中的 var lessonJSONs 数组为结构化字典列表。"""
+        logger = cls._get_logger()
+        start = time.monotonic()
+        match = re.search(r"var\s+lessonJSONs\s*=\s*(\[.*\])\s*;", data_string, re.DOTALL)
+        if not match:
+            logger.warn("未在课程数据中找到 var lessonJSONs 数组定义")
+            return []
 
+        raw_array = match.group(1)
+        json_text = cls._js_array_to_json(raw_array)
+        parsed = json.loads(json_text)
+        pool = []
+        for item in parsed:
+            if not isinstance(item, dict):
+                continue
+            pool.append(
+                {
+                    "id": str(item.get("id")) if item.get("id") is not None else None,
+                    "no": item.get("no", ""),
+                    "name": item.get("name", ""),
+                    "code": item.get("code", ""),
+                    "credits": item.get("credits"),
+                    "teachers": item.get("teachers", ""),
+                    "courseTypeName": item.get("courseTypeName", ""),
+                    "campusName": item.get("campusName", ""),
+                    "examModel": item.get("examModel", ""),
+                    "teachClassName": item.get("teachClassName", ""),
+                    "arrangeInfo": item.get("arrangeInfo") or [],
+                    "schLessonGroups": item.get("schLessonGroups") or [],
+                }
+            )
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        logger.debug(f"课程池结构化解析完成: 共 {len(pool)} 条记录 (耗时 {elapsed_ms}ms)")
+        return pool
 
+    @staticmethod
+    def search_courses(pool: list[dict], keyword: str) -> list[dict]:
+        """按课程名、课号、代码、教师或课程类型忽略大小写检索课程池。"""
+        kw = (keyword or "").strip().lower()
+        if not kw:
+            return list(pool)
+        results = []
+        for item in pool:
+            haystack = " ".join(
+                str(item.get(field, ""))
+                for field in ("name", "no", "code", "teachers", "courseTypeName")
+            ).lower()
+            if kw in haystack:
+                results.append(item)
+        return results
 
-
-
-
-
-
-    # @staticmethod
-    # def parse_javascript_json(response_text):
-    #     """
-    #     从JavaScript变量声明中提取JSON数据
-    #     """
-    #     try:
-    #         # 使用正则表达式提取JSON数组部分
-    #         # 匹配 var lessonJSONs = [{...}]; 模式
-    #         pattern = r'var lessonJSONs\s*=\s*(\[.*?\]);'
-    #         match = re.search(pattern, response_text, re.DOTALL)
-    #
-    #         if match:
-    #             json_str = match.group(1)
-    #             # 解析JSON
-    #             data = json.loads(json_str)
-    #             return data
-    #         else:
-    #             print("未找到 lessonJSONs 变量定义")
-    #             return None
+    @classmethod
+    def find_course_groups(cls, data_string: str, target_no: str) -> list[dict]:
+        """提取指定课号的可选课程组（schLessonGroups）。"""
+        if not data_string or not target_no:
+            return []
+        try:
+            pool = cls.parse_course_pool(data_string)
+        except Exception as error:
+            cls._get_logger().warn(f"解析课程组信息失败 ({target_no}): {error}")
+            return []
+        for item in pool:
+            if item.get("no") == target_no:
+                return list(item.get("schLessonGroups") or [])
+        return []

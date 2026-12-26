@@ -16,9 +16,45 @@ from src.TeaPicK.utils.ConfigUtil import ConfigUtil
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_RETRY_COUNT = 3
 
+RETRYABLE_KEYWORDS = (
+    "人数已满",
+    "人数上限",
+    "名额已满",
+    "已满",
+    "繁忙",
+    "频繁",
+    "请稍后",
+    "超时",
+)
+
+NON_RETRYABLE_KEYWORDS = (
+    "时间冲突",
+    "冲突",
+    "学分上限",
+    "超过学分",
+    "学分超出",
+    "先修",
+    "不满足",
+    "限制年级",
+    "限制专业",
+    "非本专业",
+    "性别限制",
+    "不可选",
+    "公选课门数",
+    "不在选课",
+)
+
 
 class SelectModule:
-    def __init__(self, session: Session, courseList: list, interval=1, stop_event=None, status_callback=None):
+    def __init__(
+        self,
+        session: Session,
+        courseList: list,
+        interval=1,
+        stop_event=None,
+        status_callback=None,
+        stop_on_permanent_failure: bool = True,
+    ):
         self.logger = LogManager("抢课模块")
         self.logger.info("正在初始化...")
         self.session = session
@@ -38,6 +74,7 @@ class SelectModule:
         self.lasttime = 0.0
         self.stop_event = stop_event or threading.Event()
         self.status_callback = status_callback
+        self.stop_on_permanent_failure = stop_on_permanent_failure
         self._callback_accepts_detail = self._detect_callback_detail(status_callback)
         self.session_expired = False
         self._last_details = {}
@@ -154,6 +191,12 @@ class SelectModule:
         response_url = (getattr(response, "url", "") or "").lower()
         return "loginext.action" in response_url or "/login" in response_url
 
+    @staticmethod
+    def _is_permanent_failure(result_text: str) -> bool:
+        if any(kw in result_text for kw in RETRYABLE_KEYWORDS):
+            return False
+        return any(kw in result_text for kw in NON_RETRYABLE_KEYWORDS)
+
     def parse_response(self, response) -> tuple[int, str]:
         if self._is_login_redirect(response):
             self.logger.debug(
@@ -184,6 +227,10 @@ class SelectModule:
             self.logger.debug(f"选课响应解析结果: code=201, text={result_text}")
             self.logger.info("已经选过!")
             return 201, result_text
+        if self.stop_on_permanent_failure and self._is_permanent_failure(result_text):
+            self.logger.debug(f"选课响应解析结果: code=409(不可重试), text={result_text}")
+            self.logger.error(f"抢课失败(不可重试): {result_text}")
+            return 409, result_text
         self.logger.debug(f"选课响应解析结果: code=400, text={result_text}")
         self.logger.info(f"抢课失败!原因:{result_text}")
         return 400, result_text
@@ -210,12 +257,14 @@ class SelectModule:
 
     def SelectMethod(self, course: CourseModel, max_retries: int = MAX_RETRY_COUNT) -> str:
         course_id = course.getCourseId()
+        group_id = course.getGroupId()
+        group_val = str(group_id).strip() if group_id not in (None, "") else "undefined"
         thread_name = threading.current_thread().name
         data = {
             'optype': 'true',
             'operator0': f'{course_id}:true:0',
             'lesson0': f'{course_id}',
-            f'schLessonGroup_{course_id}': 'undefined',
+            f'schLessonGroup_{course_id}': group_val,
         }
         params = {
             'profileId': self.profile,
@@ -262,6 +311,10 @@ class SelectModule:
                     with self._state_lock:
                         self._last_details[course.getCourseNo()] = detail
                     return "session_expired"
+                if result == 409:
+                    with self._state_lock:
+                        self._last_details[course.getCourseNo()] = detail
+                    return "permanent_failed"
                 with self._state_lock:
                     self._last_details[course.getCourseNo()] = detail
             except Exception as e:
@@ -310,6 +363,12 @@ class SelectModule:
                     self.stop_event.set()
                     exit_reason = "会话失效"
                     break
+                elif outcome == "permanent_failed":
+                    self._update_course_status(course, "failed", detail or "选课条件不满足")
+                    self.logger.error(f"{course} 已停止重试：{detail or '选课条件不满足'}")
+                    with self._state_lock:
+                        self._remaining_courses -= 1
+                        self._summary["failed"] += 1
                 elif outcome == "stopped":
                     exit_reason = "收到停止信号"
                     break

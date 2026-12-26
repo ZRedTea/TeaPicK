@@ -6,3 +6,7 @@ test
 *.txt
 *.7z
 *.spec
+__pycache__/
+*.pyc
+chromedriver.exe
+msedgedriver.exe

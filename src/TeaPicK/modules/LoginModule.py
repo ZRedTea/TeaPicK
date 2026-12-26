@@ -54,6 +54,48 @@ class LoginModule:
         self.logger.info("模拟登录完成")
         return self.session
 
+    def is_session_valid(self, session=None, timeout=(5, 10)) -> bool:
+        """轻量探活检查当前登录会话是否仍有效。"""
+        target_session = session if session is not None else self.session
+        if target_session is None:
+            self.logger.debug("会话探活失败: session 为 None")
+            return False
+
+        try:
+            website_cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)
+        except Exception as error:
+            self.logger.warn(f"会话探活读取配置失败: {error}")
+            return False
+
+        profile = (website_cfg.get("profile") or "").strip()
+        if profile:
+            probe_url = website_cfg["coursedataurl"]
+            params = {"profileId": profile}
+        else:
+            probe_url = website_cfg["loginurl"]
+            params = None
+
+        try:
+            response = target_session.get(probe_url, params=params, timeout=timeout)
+            status_code = getattr(response, "status_code", 0)
+            text = response.text or ""
+            final_url = (getattr(response, "url", "") or "").lower()
+            redirected_to_login = (
+                "loginForm" in text
+                or "账号密码登录" in text
+                or "loginext.action" in final_url
+                or "/login" in final_url
+            )
+            valid = (200 <= status_code < 400) and not redirected_to_login
+            self.logger.debug(
+                f"会话探活结果: valid={valid}, status={status_code}, "
+                f"url={getattr(response, 'url', '')}, redirected_to_login={redirected_to_login}"
+            )
+            return valid
+        except Exception as error:
+            self.logger.debug(f"会话探活请求异常: {error}")
+            return False
+
     def close(self):
         """关闭关联的浏览器并清理临时配置目录。"""
         self.logger.debug("调用 LoginModule.close() 释放登录浏览器")

@@ -38,6 +38,16 @@ class CourseModule:
             course.setCourseId(id)
             if id is not None:
                 matched += 1
+                if not course.getGroupId():
+                    groups = CourseIdUtil.find_course_groups(course_data, course.getCourseNo())
+                    if groups:
+                        options = ", ".join(
+                            f"groupId={g.get('id')}(indexNo={g.get('indexNo')})"
+                            for g in groups
+                        )
+                        self.logger.warn(
+                            f"课程 {course} 包含多个课程组，可在 courseList.json 中指定 groupId: {options}"
+                        )
             else:
                 unmatched += 1
             if progress_callback is not None:
