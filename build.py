@@ -16,14 +16,17 @@ args = [
     "--name=TeaPicK",              # 可执行文件名
     "--paths=src",                 # 标准 src 包布局搜索路径
     "--onefile",                   # 打包成单个文件
-    "--console",                   # 显示控制台窗口
-    # "--windowed",                # 后续接入新前端 GUI 后切换为无控制台模式
-    "--add-data", "src/TeaPicK/config;config",  # 包含默认配置文件
+    "--console",                   # 开发调试保留控制台；正式 GUI 发布可切换为 --windowed
+    # "--windowed",
+    "--add-data", "src/TeaPicK/config;config",  # 默认配置文件
+    "--add-data", "src/TeaPicK/web;web",        # 零构建 Web 前端资源
     "--hidden-import=bs4",
     "--hidden-import=colorlog",
     "--hidden-import=requests",
     "--hidden-import=selenium",
     "--hidden-import=webdriver_manager",
+    "--hidden-import=webview",
+    "--collect-all=webview",
     "--collect-all=selenium",
     "--collect-all=webdriver_manager",
     "--clean",                     # 清理临时文件
