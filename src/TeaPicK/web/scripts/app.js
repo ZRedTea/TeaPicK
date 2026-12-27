@@ -546,24 +546,9 @@ function triggerJelly(el, className = "jelly-bounce") {
 }
 
 function bindEvents() {
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest(".btn, .stepper-btn, .filter-btn");
-    if (btn && !btn.disabled) {
-      triggerJelly(btn, "jelly-bounce");
-      return;
-    }
-    const card = e.target.closest(".choice-card");
-    if (card) {
-      triggerJelly(card, "jelly-card-bounce");
-    }
-  });
-
   document.addEventListener("change", (e) => {
     if (e.target.matches('.toggle input[type="checkbox"]')) {
       triggerJelly(e.target, "jelly-check-bounce");
-    }
-    if (e.target.id === "scheduleToggle" && e.target.checked) {
-      triggerJelly($("scheduleBar"), "jelly-card-bounce");
     }
   });
 
