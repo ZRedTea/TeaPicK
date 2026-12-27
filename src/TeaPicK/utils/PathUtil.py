@@ -38,3 +38,11 @@ class PathUtil:
     @classmethod
     def get_course_data_cache_path(cls) -> Path:
         return cls.get_cache_dir() / "course_data.action"
+
+    @classmethod
+    def get_web_dir(cls) -> Path:
+        if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+            bundled = Path(sys._MEIPASS) / "web"
+            if bundled.exists():
+                return bundled
+        return cls.get_app_dir() / "web"

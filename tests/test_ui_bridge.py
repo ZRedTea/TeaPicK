@@ -1,0 +1,175 @@
+import json
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from TeaPicK import application
+from TeaPicK.managers.MessageManager import MessageManager
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.ui.bridge import BridgeApi, TeaPicKController
+from TeaPicK.ui import webview_bootstrap
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.PathUtil import PathUtil
+
+
+class TestWebView2Bootstrap(unittest.TestCase):
+    def test_status_on_detected_and_missing(self):
+        with patch("TeaPicK.ui.webview_bootstrap.sys.platform", "win32"), patch(
+            "TeaPicK.ui.webview_bootstrap.detect_webview2_version", return_value="131.0.2903.51"
+        ):
+            status = webview_bootstrap.get_webview2_status()
+            self.assertTrue(status["available"])
+            self.assertEqual(status["version"], "131.0.2903.51")
+            self.assertTrue(webview_bootstrap.ensure_webview2_runtime(interactive=False))
+
+        with patch("TeaPicK.ui.webview_bootstrap.sys.platform", "win32"), patch(
+            "TeaPicK.ui.webview_bootstrap.detect_webview2_version", return_value=None
+        ):
+            status = webview_bootstrap.get_webview2_status()
+            self.assertFalse(status["available"])
+            self.assertIsNone(status["version"])
+            self.assertFalse(webview_bootstrap.ensure_webview2_runtime(interactive=False))
+
+    def test_non_windows_skips_webview2_check(self):
+        with patch("TeaPicK.ui.webview_bootstrap.sys.platform", "linux"):
+            self.assertTrue(webview_bootstrap.ensure_webview2_runtime(interactive=True))
+            self.assertTrue(webview_bootstrap.get_webview2_status()["available"])
+
+
+class TestBridgeApi(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmpdir.name)
+        self.cfg_dir = self.root / "config"
+        self.cfg_dir.mkdir()
+        (self.cfg_dir / "websiteConfig.ini").write_text(
+            "[website]\n"
+            "loginURL=https://jwxt.example.edu/eams/loginExt.action\n"
+            "courseDataURL=https://jwxt.example.edu/eams/stdElectCourse!data.action\n"
+            "courseSelectURL=https://jwxt.example.edu/eams/stdElectCourse!batchOperator.action\n"
+            "profile=2026\n",
+            encoding="utf-8",
+        )
+        (self.cfg_dir / "courseList.json").write_text(
+            json.dumps(
+                {
+                    "course": {
+                        "course1": {
+                            "courseName": "信息检索",
+                            "courseNo": "26271.28120030-1.08",
+                        }
+                    }
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        self.patchers = [
+            patch("TeaPicK.ui.bridge.LogManager", return_value=MagicMock()),
+            patch("TeaPicK.utils.CourseIdUtil.CourseIdUtil._get_logger", return_value=MagicMock()),
+            patch.object(ConfigUtil, "_get_config_dir", return_value=str(self.cfg_dir)),
+            patch.object(PathUtil, "get_config_dir", return_value=self.cfg_dir),
+            patch.object(PathUtil, "get_logs_dir", return_value=self.root / "logs"),
+            patch.object(PathUtil, "get_cache_dir", return_value=self.root / "cache"),
+            patch.object(PathUtil, "get_profiles_dir", return_value=self.root / "profiles"),
+        ]
+        for p in self.patchers:
+            p.start()
+
+        self.controller = TeaPicKController(subscribe_logs=False)
+        self.api = BridgeApi(self.controller)
+        self.fake_window = MagicMock()
+        self.controller.attach_window(self.fake_window)
+
+    def tearDown(self):
+        self.controller.shutdown()
+        MessageManager.clear()
+        for p in reversed(self.patchers):
+            p.stop()
+        self.tmpdir.cleanup()
+
+    def test_initial_state_and_config_crud(self):
+        state = self.api.get_initial_state()
+        self.assertTrue(state["ok"])
+        self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
+        self.assertEqual(len(state["data"]["courses"]), 1)
+        self.assertEqual(state["data"]["about"]["version"], "1.1.0")
+        self.assertEqual(state["data"]["about"]["codename"], "Ceylon")
+
+        res = self.api.save_profile_id("3030")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["profile"], "3030")
+
+        res_add = self.api.add_or_update_course("机器学习", "26271.CS201.01", group_id="7478")
+        self.assertTrue(res_add["ok"])
+        self.assertEqual(len(res_add["courses"]), 2)
+        self.assertEqual(res_add["courses"][1]["groupId"], "7478")
+
+        res_del = self.api.delete_course("26271.28120030-1.08")
+        self.assertTrue(res_del["ok"])
+        self.assertEqual(len(res_del["courses"]), 1)
+        self.assertEqual(res_del["courses"][0]["courseNo"], "26271.CS201.01")
+
+    def test_search_course_pool_from_cache(self):
+        cache_dir = self.root / "cache"
+        cache_dir.mkdir(exist_ok=True)
+        (cache_dir / "course_data.action").write_text(
+            "var lessonJSONs = ["
+            "{id:101,no:'NO-1',name:'人工智能导论',credits:2.0,teachers:'张老师',courseTypeName:'选修',campusName:'校本部',schLessonGroups:[]},"
+            "{id:102,no:'NO-2',name:'数据结构',credits:3.0,teachers:'李老师',courseTypeName:'必修',campusName:'校本部',schLessonGroups:[{id:9,indexNo:1}]}"
+            "];",
+            encoding="utf-8",
+        )
+        res = self.api.search_course_pool("人工")
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["poolLoaded"])
+        self.assertEqual(len(res["items"]), 1)
+        self.assertEqual(res["items"][0]["id"], "101")
+
+    def test_selection_emits_status_and_log_forwarding(self):
+        done = threading.Event()
+        self.controller._session = MagicMock()
+        self.controller._courses = [CourseModel("信息检索", "26271.28120030-1.08", courseId="1001")]
+
+        def fake_select_start(self_mod):
+            self_mod.status_callback(self_mod.courseList[0], "success", "选课成功")
+            self_mod._summary["succeeded"] = 1
+            done.set()
+
+        with patch("TeaPicK.modules.SelectModule.SelectModule.selectStart", autospec=True, side_effect=fake_select_start), patch(
+            "TeaPicK.modules.SelectModule.LogManager", return_value=MagicMock()
+        ):
+            res = self.api.start_selection(interval=0.5, stop_on_permanent_failure=True)
+            self.assertTrue(res["ok"])
+            self.assertTrue(done.wait(timeout=2.0))
+
+        self.controller._on_log_event({"timestamp": "01:00:00", "logger": "测试", "level": "INFO", "message": "hello"})
+        calls = [c.args[0] for c in self.fake_window.evaluate_js.call_args_list]
+        self.assertTrue(any("teapick:course_status" in c and "选课成功" in c for c in calls))
+        self.assertTrue(any("teapick:log" in c and "hello" in c for c in calls))
+
+    def test_schedule_and_cancel(self):
+        future = (datetime.now() + timedelta(minutes=5)).isoformat(timespec="seconds")
+        res = self.api.schedule_selection(future, interval=0.5)
+        self.assertTrue(res["ok"])
+        self.assertEqual(self.controller._scheduled_at, future)
+
+        cancel_res = self.api.cancel_schedule()
+        self.assertTrue(cancel_res["ok"])
+        self.assertIsNone(self.controller._scheduled_at)
+
+    def test_application_main_cli_flag_skips_gui(self):
+        with patch("TeaPicK.application.ConfigUtil.check_and_create_default_configs"), patch(
+            "TeaPicK.application.run"
+        ) as mock_run, patch("TeaPicK.ui.app.run_gui") as mock_gui:
+            application.main(["--cli"])
+            mock_run.assert_called_once()
+            mock_gui.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

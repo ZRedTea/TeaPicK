@@ -1,0 +1,683 @@
+from __future__ import annotations
+
+import collections
+import json
+import os
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+
+from TeaPicK import __codename__, __version__
+from TeaPicK.managers.LogManager import LogManager
+from TeaPicK.models.CourseModel import CourseModel
+from TeaPicK.models.SelectionTypes import SelectionStatus
+from TeaPicK.modules.CourseModule import CourseModule
+from TeaPicK.modules.LoginModule import LoginModule
+from TeaPicK.modules.SelectModule import SelectModule
+from TeaPicK.ui.webview_bootstrap import get_webview2_status
+from TeaPicK.utils.ConfigUtil import ConfigUtil
+from TeaPicK.utils.CourseIdUtil import CourseIdUtil
+from TeaPicK.utils.PathUtil import PathUtil
+
+
+class TeaPicKController:
+    """线程安全的桌面端编排控制器，隔离业务运行态与 PyWebView 桥接对象。"""
+
+    def __init__(self, subscribe_logs: bool = True):
+        self._lock = threading.Lock()
+        self._logger = LogManager("桌面控制台")
+        self._window = None
+        self._session = None
+        self._login_module: LoginModule | None = None
+        self._detected_profile_id: str | None = None
+        self._session_valid: bool | None = None
+
+        self._courses: list[CourseModel] = []
+        self._course_states: dict[str, dict[str, str]] = {}
+        self._course_pool: list[dict] = []
+        self._course_data_raw: str | None = None
+
+        self._stop_event: threading.Event | None = None
+        self._login_running = False
+        self._fetching_courses = False
+        self._selection_running = False
+        self._schedule_timer: threading.Timer | None = None
+        self._scheduled_at: str | None = None
+        self._scheduled_params: dict | None = None
+
+        self._recent_logs: collections.deque[dict] = collections.deque(maxlen=300)
+        self._last_summary: dict = {
+            "total": 0,
+            "valid": 0,
+            "skipped": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "session_expired": False,
+            "stopped": False,
+        }
+
+        self._subscribed = False
+        if subscribe_logs:
+            LogManager.add_listener(self._on_log_event)
+            self._subscribed = True
+
+        self._reload_courses_locked()
+
+    def attach_window(self, window) -> None:
+        with self._lock:
+            self._window = window
+
+    def shutdown(self) -> None:
+        """优雅停止任务、取消定时、解绑日志监听器。"""
+        with self._lock:
+            timer = self._schedule_timer
+            self._schedule_timer = None
+            self._scheduled_at = None
+            self._scheduled_params = None
+            stop_event = self._stop_event
+            self._window = None
+            subscribed = self._subscribed
+            self._subscribed = False
+
+        if timer is not None:
+            timer.cancel()
+        if stop_event is not None:
+            stop_event.set()
+        if subscribed:
+            LogManager.remove_listener(self._on_log_event)
+
+    def _on_log_event(self, event: dict) -> None:
+        with self._lock:
+            self._recent_logs.append(event)
+        self._emit("teapick:log", event)
+
+    def _emit(self, event_name: str, payload: dict) -> None:
+        with self._lock:
+            window = self._window
+        if window is None:
+            return
+        try:
+            js_code = (
+                "window.__teapickDispatch && "
+                f"window.__teapickDispatch({json.dumps(event_name)}, "
+                f"{json.dumps(payload, ensure_ascii=False)});"
+            )
+            window.evaluate_js(js_code)
+        except Exception:
+            pass
+
+    def _read_website_config_safe(self) -> dict:
+        try:
+            return ConfigUtil.readConfigFile("websiteConfig.ini", "website")
+        except Exception:
+            return {
+                "loginurl": "",
+                "coursedataurl": "",
+                "courseselecturl": "",
+                "profile": "",
+            }
+
+    def _reload_courses_locked(self) -> list[CourseModel]:
+        try:
+            loaded = ConfigUtil.readJsonCourseConfigFile("courseList.json")
+        except Exception as error:
+            self._logger.warn(f"读取课程列表失败: {error}")
+            loaded = []
+
+        old_by_no = {c.getCourseNo(): c for c in self._courses}
+        for course in loaded:
+            prev = old_by_no.get(course.getCourseNo())
+            if prev is not None and prev.getCourseId():
+                course.setCourseId(prev.getCourseId())
+            if prev is not None and prev.isSelected():
+                course.Selected()
+            self._course_states.setdefault(
+                course.getCourseNo(),
+                {"status": str(SelectionStatus.IDLE), "detail": ""},
+            )
+        self._courses = loaded
+        return loaded
+
+    def _serialize_courses_locked(self) -> list[dict]:
+        items = []
+        for course in self._courses:
+            no = course.getCourseNo()
+            state = self._course_states.get(no, {"status": str(SelectionStatus.IDLE), "detail": ""})
+            items.append(
+                {
+                    "courseName": course.getCourseName(),
+                    "courseNo": no,
+                    "courseId": course.getCourseId(),
+                    "groupId": course.getGroupId(),
+                    "selected": course.isSelected(),
+                    "status": state["status"],
+                    "detail": state["detail"],
+                }
+            )
+        return items
+
+    def _ensure_course_pool_loaded(self) -> list[dict]:
+        with self._lock:
+            if self._course_pool:
+                return list(self._course_pool)
+            raw = self._course_data_raw
+
+        if not raw:
+            cache_candidates = [
+                PathUtil.get_course_data_cache_path(),
+                PathUtil.get_app_dir() / "course_data.action",
+            ]
+            for path in cache_candidates:
+                if path.is_file():
+                    try:
+                        raw = path.read_text(encoding="utf-8")
+                        break
+                    except OSError:
+                        continue
+
+        if not raw:
+            return []
+
+        try:
+            pool = CourseIdUtil.parse_course_pool(raw)
+        except Exception as error:
+            self._logger.warn(f"解析课程池缓存失败: {error}")
+            return []
+
+        with self._lock:
+            self._course_data_raw = raw
+            self._course_pool = pool
+            return list(pool)
+
+    def get_about_info(self) -> dict:
+        return {
+            "version": __version__,
+            "codename": __codename__,
+            "license": "MITNC-1.0",
+            "pythonVersion": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+            "webview2": get_webview2_status(),
+            "paths": {
+                "config": str(PathUtil.get_config_dir()),
+                "logs": str(PathUtil.get_logs_dir()),
+                "cache": str(PathUtil.get_cache_dir()),
+                "profiles": str(PathUtil.get_profiles_dir()),
+            },
+        }
+
+    def get_initial_state(self) -> dict:
+        cfg = self._read_website_config_safe()
+        with self._lock:
+            self._reload_courses_locked()
+            courses = self._serialize_courses_locked()
+            data = {
+                "websiteConfig": cfg,
+                "courses": courses,
+                "loggedIn": self._session is not None,
+                "sessionValid": self._session_valid,
+                "detectedProfileId": self._detected_profile_id,
+                "loginRunning": self._login_running,
+                "fetchingCourses": self._fetching_courses,
+                "selectionRunning": self._selection_running,
+                "scheduledAt": self._scheduled_at,
+                "summary": dict(self._last_summary),
+                "recentLogs": list(self._recent_logs),
+                "about": self.get_about_info(),
+            }
+        return {"ok": True, "data": data}
+
+    def save_profile_id(self, profile_id: str) -> dict:
+        try:
+            saved = ConfigUtil.update_profile_id(profile_id)
+            self._logger.info(f"已保存 profileId: {saved}")
+            return {"ok": True, "profile": saved}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def save_website_config(self, updates: dict) -> dict:
+        try:
+            if not isinstance(updates, dict):
+                raise ValueError("配置参数必须为对象")
+            saved = ConfigUtil.save_website_config(updates)
+            self._logger.info("站点配置已保存")
+            return {"ok": True, "websiteConfig": saved}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def get_courses(self) -> dict:
+        with self._lock:
+            self._reload_courses_locked()
+            return {"ok": True, "courses": self._serialize_courses_locked()}
+
+    def add_or_update_course(
+        self,
+        course_name: str,
+        course_no: str,
+        group_id: str | None = None,
+    ) -> dict:
+        name = str(course_name or "").strip()
+        no = str(course_no or "").strip()
+        gid = str(group_id).strip() if group_id not in (None, "") else None
+        if not no:
+            return {"ok": False, "error": "课程编号不能为空"}
+        if not name:
+            name = no
+
+        try:
+            with self._lock:
+                updated = False
+                for course in self._courses:
+                    if course.getCourseNo() == no:
+                        course.setCourseName(name)
+                        course.setGroupId(gid)
+                        updated = True
+                        break
+                if not updated:
+                    self._courses.append(CourseModel(courseName=name, courseNo=no, groupId=gid))
+                    self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
+                ConfigUtil.save_course_list(self._courses)
+                courses = self._serialize_courses_locked()
+            self._emit("teapick:courses_updated", {"courses": courses})
+            return {"ok": True, "courses": courses}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def delete_course(self, course_no: str) -> dict:
+        target = str(course_no or "").strip()
+        try:
+            with self._lock:
+                self._courses = [c for c in self._courses if c.getCourseNo() != target]
+                self._course_states.pop(target, None)
+                ConfigUtil.save_course_list(self._courses)
+                courses = self._serialize_courses_locked()
+            self._emit("teapick:courses_updated", {"courses": courses})
+            return {"ok": True, "courses": courses}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def start_login(
+        self,
+        browser_type: str = "chrome",
+        keep_open: bool = True,
+        auto_update_profile: bool = True,
+    ) -> dict:
+        with self._lock:
+            if self._login_running:
+                return {"ok": False, "error": "登录流程正在进行中"}
+            self._login_running = True
+
+        self._emit("teapick:login_state", {"running": True, "loggedIn": False})
+
+        def _worker():
+            try:
+                module = LoginModule(str(browser_type or "chrome").lower())
+                with self._lock:
+                    self._login_module = module
+                session = module.login(
+                    timeout=300,
+                    keep_open=bool(keep_open),
+                    wait_for_course_page=True,
+                    auto_update_profile=bool(auto_update_profile),
+                )
+                detected = module.detected_profile_id
+                with self._lock:
+                    self._session = session
+                    self._detected_profile_id = detected
+                    self._session_valid = True
+                    self._login_running = False
+                self._emit(
+                    "teapick:login_state",
+                    {
+                        "running": False,
+                        "loggedIn": True,
+                        "sessionValid": True,
+                        "detectedProfileId": detected,
+                        "cookieCount": len(session.cookies) if session is not None else 0,
+                    },
+                )
+            except Exception as error:
+                with self._lock:
+                    self._login_running = False
+                    self._session_valid = False
+                self._logger.error(f"模拟登录失败: {error}")
+                self._emit(
+                    "teapick:login_state",
+                    {"running": False, "loggedIn": False, "error": str(error)},
+                )
+
+        threading.Thread(target=_worker, daemon=True, name="TeaPicK-Login").start()
+        return {"ok": True}
+
+    def check_session(self) -> dict:
+        with self._lock:
+            session = self._session
+            module = self._login_module
+        if session is None:
+            return {"ok": True, "loggedIn": False, "valid": False}
+        if module is None:
+            try:
+                module = LoginModule("chrome")
+            except Exception as error:
+                return {"ok": False, "error": str(error)}
+        valid = bool(module.is_session_valid(session))
+        with self._lock:
+            self._session_valid = valid
+        self._emit(
+            "teapick:login_state",
+            {
+                "running": False,
+                "loggedIn": True,
+                "sessionValid": valid,
+                "detectedProfileId": self._detected_profile_id,
+            },
+        )
+        return {"ok": True, "loggedIn": True, "valid": valid}
+
+    def close_browser(self) -> dict:
+        with self._lock:
+            module = self._login_module
+        if module is not None:
+            module.close()
+        return {"ok": True}
+
+    def fetch_course_ids(self) -> dict:
+        with self._lock:
+            if self._fetching_courses:
+                return {"ok": False, "error": "正在获取课程序号中"}
+            if self._session is None:
+                return {"ok": False, "error": "请先完成模拟登录并进入选课页面"}
+            session = self._session
+            self._fetching_courses = True
+
+        self._emit("teapick:course_progress", {"running": True, "message": "正在下载课程数据..."})
+
+        def _worker():
+            try:
+                module = CourseModule(session)
+                updated = module.getCourseList(
+                    progress_callback=lambda msg: self._emit(
+                        "teapick:course_progress", {"running": True, "message": msg}
+                    )
+                )
+                cache_path = PathUtil.get_course_data_cache_path()
+                raw = cache_path.read_text(encoding="utf-8") if cache_path.is_file() else None
+                pool = CourseIdUtil.parse_course_pool(raw) if raw else []
+                with self._lock:
+                    self._courses = updated
+                    self._course_data_raw = raw
+                    self._course_pool = pool
+                    for c in updated:
+                        self._course_states[c.getCourseNo()] = {
+                            "status": str(SelectionStatus.IDLE),
+                            "detail": "已匹配" if c.getCourseId() else "未找到课号",
+                        }
+                    self._fetching_courses = False
+                    serialized = self._serialize_courses_locked()
+                self._emit(
+                    "teapick:courses_updated",
+                    {"courses": serialized, "poolSize": len(pool)},
+                )
+                self._emit("teapick:course_progress", {"running": False, "message": "课程序号获取完成"})
+            except Exception as error:
+                with self._lock:
+                    self._fetching_courses = False
+                self._logger.error(f"获取课程序号失败: {error}")
+                self._emit(
+                    "teapick:course_progress",
+                    {"running": False, "error": str(error), "message": f"获取失败：{error}"},
+                )
+
+        threading.Thread(target=_worker, daemon=True, name="TeaPicK-Courses").start()
+        return {"ok": True}
+
+    def search_course_pool(self, keyword: str = "", limit: int = 60) -> dict:
+        pool = self._ensure_course_pool_loaded()
+        if not pool:
+            return {"ok": True, "items": [], "poolLoaded": False}
+        matched = CourseIdUtil.search_courses(pool, keyword)
+        capped = matched[: max(1, int(limit))]
+        slim = [
+            {
+                "id": item.get("id"),
+                "no": item.get("no"),
+                "name": item.get("name"),
+                "credits": item.get("credits"),
+                "teachers": item.get("teachers"),
+                "courseTypeName": item.get("courseTypeName"),
+                "campusName": item.get("campusName"),
+                "schLessonGroups": item.get("schLessonGroups") or [],
+            }
+            for item in capped
+        ]
+        return {"ok": True, "items": slim, "total": len(matched), "poolLoaded": True}
+
+    def start_selection(
+        self,
+        interval: float = 1.0,
+        stop_on_permanent_failure: bool = True,
+    ) -> dict:
+        with self._lock:
+            if self._selection_running:
+                return {"ok": False, "error": "抢课任务正在运行中"}
+            if self._session is None:
+                return {"ok": False, "error": "请先完成模拟登录"}
+            if not self._courses or all(not c.getCourseId() for c in self._courses):
+                return {"ok": False, "error": "请先获取课程序号"}
+
+            if self._schedule_timer is not None:
+                self._schedule_timer.cancel()
+                self._schedule_timer = None
+                self._scheduled_at = None
+                self._scheduled_params = None
+
+            session = self._session
+            courses = list(self._courses)
+            stop_event = threading.Event()
+            self._stop_event = stop_event
+            self._selection_running = True
+            safe_interval = max(0.5, float(interval))
+
+        self._emit("teapick:selection_state", {"running": True, "scheduledAt": None})
+
+        def _on_status(course: CourseModel, status, detail: str = ""):
+            st = str(status)
+            with self._lock:
+                self._course_states[course.getCourseNo()] = {"status": st, "detail": detail or ""}
+            self._emit(
+                "teapick:course_status",
+                {"courseNo": course.getCourseNo(), "status": st, "detail": detail or ""},
+            )
+
+        def _worker():
+            try:
+                module = SelectModule(
+                    session=session,
+                    courseList=courses,
+                    interval=safe_interval,
+                    stop_event=stop_event,
+                    status_callback=_on_status,
+                    stop_on_permanent_failure=bool(stop_on_permanent_failure),
+                )
+                module.selectStart()
+                summary = module.get_summary()
+                with self._lock:
+                    self._last_summary = summary
+                    self._selection_running = False
+                    self._stop_event = None
+                self._emit(
+                    "teapick:selection_state",
+                    {"running": False, "scheduledAt": None, "summary": summary},
+                )
+            except Exception as error:
+                with self._lock:
+                    self._selection_running = False
+                    self._stop_event = None
+                self._logger.error(f"抢课任务异常: {error}")
+                self._emit(
+                    "teapick:selection_state",
+                    {"running": False, "scheduledAt": None, "error": str(error)},
+                )
+
+        threading.Thread(target=_worker, daemon=True, name="TeaPicK-Select").start()
+        return {"ok": True}
+
+    def schedule_selection(
+        self,
+        target_iso: str,
+        interval: float = 1.0,
+        stop_on_permanent_failure: bool = True,
+    ) -> dict:
+        try:
+            target_dt = datetime.fromisoformat(str(target_iso).strip())
+        except ValueError:
+            return {"ok": False, "error": "定时时间格式无效"}
+
+        delay = (target_dt - datetime.now()).total_seconds()
+        if delay <= 0:
+            return {"ok": False, "error": "定时时间必须晚于当前时间"}
+
+        with self._lock:
+            if self._selection_running:
+                return {"ok": False, "error": "抢课任务正在运行中"}
+            if self._schedule_timer is not None:
+                self._schedule_timer.cancel()
+            iso_str = target_dt.isoformat(timespec="seconds")
+            self._scheduled_at = iso_str
+            self._scheduled_params = {
+                "interval": max(0.5, float(interval)),
+                "stop_on_permanent_failure": bool(stop_on_permanent_failure),
+            }
+            timer = threading.Timer(delay, self._on_schedule_fired)
+            timer.daemon = True
+            self._schedule_timer = timer
+            timer.start()
+
+        self._logger.info(f"已预约定时抢课：{iso_str}")
+        self._emit("teapick:selection_state", {"running": False, "scheduledAt": iso_str})
+        return {"ok": True, "scheduledAt": iso_str}
+
+    def _on_schedule_fired(self) -> None:
+        with self._lock:
+            params = self._scheduled_params or {"interval": 1.0, "stop_on_permanent_failure": True}
+            self._schedule_timer = None
+            self._scheduled_at = None
+            self._scheduled_params = None
+        result = self.start_selection(
+            interval=params["interval"],
+            stop_on_permanent_failure=params["stop_on_permanent_failure"],
+        )
+        if not result.get("ok"):
+            self._logger.error(f"定时抢课启动失败：{result.get('error')}")
+            self._emit(
+                "teapick:selection_state",
+                {"running": False, "scheduledAt": None, "error": result.get("error")},
+            )
+
+    def cancel_schedule(self) -> dict:
+        with self._lock:
+            timer = self._schedule_timer
+            self._schedule_timer = None
+            self._scheduled_at = None
+            self._scheduled_params = None
+        if timer is not None:
+            timer.cancel()
+        self._logger.info("已取消定时抢课")
+        self._emit("teapick:selection_state", {"running": False, "scheduledAt": None})
+        return {"ok": True}
+
+    def stop_selection(self) -> dict:
+        with self._lock:
+            timer = self._schedule_timer
+            self._schedule_timer = None
+            self._scheduled_at = None
+            self._scheduled_params = None
+            stop_event = self._stop_event
+        if timer is not None:
+            timer.cancel()
+            self._logger.info("已取消定时抢课")
+            self._emit("teapick:selection_state", {"running": False, "scheduledAt": None})
+        if stop_event is not None:
+            stop_event.set()
+            self._logger.info("已发送停止抢课信号")
+        return {"ok": True}
+
+    def open_directory(self, kind: str) -> dict:
+        mapping = {
+            "config": PathUtil.get_config_dir(),
+            "logs": PathUtil.get_logs_dir(),
+            "cache": PathUtil.get_cache_dir(),
+            "profiles": PathUtil.get_profiles_dir(),
+        }
+        target = mapping.get(str(kind).strip().lower())
+        if target is None:
+            return {"ok": False, "error": f"未知目录类型: {kind}"}
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            if sys.platform == "win32":
+                os.startfile(str(target))  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target)])
+            return {"ok": True, "path": str(target)}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+
+class BridgeApi:
+    """暴露给 PyWebView `window.pywebview.api` 的轻量 JSON 门面。"""
+
+    def __init__(self, controller: TeaPicKController):
+        self._controller = controller
+
+    def get_initial_state(self) -> dict:
+        return self._controller.get_initial_state()
+
+    def save_profile_id(self, profile_id: str) -> dict:
+        return self._controller.save_profile_id(profile_id)
+
+    def save_website_config(self, updates: dict) -> dict:
+        return self._controller.save_website_config(updates)
+
+    def get_courses(self) -> dict:
+        return self._controller.get_courses()
+
+    def add_or_update_course(self, course_name: str, course_no: str, group_id: str | None = None) -> dict:
+        return self._controller.add_or_update_course(course_name, course_no, group_id)
+
+    def delete_course(self, course_no: str) -> dict:
+        return self._controller.delete_course(course_no)
+
+    def start_login(self, browser_type: str = "chrome", keep_open: bool = True, auto_update_profile: bool = True) -> dict:
+        return self._controller.start_login(browser_type, keep_open, auto_update_profile)
+
+    def check_session(self) -> dict:
+        return self._controller.check_session()
+
+    def close_browser(self) -> dict:
+        return self._controller.close_browser()
+
+    def fetch_course_ids(self) -> dict:
+        return self._controller.fetch_course_ids()
+
+    def search_course_pool(self, keyword: str = "", limit: int = 60) -> dict:
+        return self._controller.search_course_pool(keyword, limit)
+
+    def start_selection(self, interval: float = 1.0, stop_on_permanent_failure: bool = True) -> dict:
+        return self._controller.start_selection(interval, stop_on_permanent_failure)
+
+    def schedule_selection(self, target_iso: str, interval: float = 1.0, stop_on_permanent_failure: bool = True) -> dict:
+        return self._controller.schedule_selection(target_iso, interval, stop_on_permanent_failure)
+
+    def cancel_schedule(self) -> dict:
+        return self._controller.cancel_schedule()
+
+    def stop_selection(self) -> dict:
+        return self._controller.stop_selection()
+
+    def open_directory(self, kind: str) -> dict:
+        return self._controller.open_directory(kind)
+
+    def get_about_info(self) -> dict:
+        return {"ok": True, "data": self._controller.get_about_info()}

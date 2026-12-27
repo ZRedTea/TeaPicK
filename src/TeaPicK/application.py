@@ -73,10 +73,21 @@ def run():
         logger.warn("用户中断执行，程序已退出")
 
 
-def main() -> None:
-    """TeaPicK CLI 入口函数。"""
+def main(argv: list[str] | None = None) -> None:
+    """TeaPicK 主入口：默认启动图形控制台，传入 --cli 使用命令行模式。"""
+    args = sys.argv[1:] if argv is None else list(argv)
     ConfigUtil.check_and_create_default_configs()
-    run()
+    if "--cli" in args:
+        run()
+        return
+
+    from TeaPicK.ui.app import run_gui
+
+    code = run_gui()
+    if code == 2:
+        logger = LogManager("中央控件")
+        logger.warn("已自动回退到命令行模式")
+        run()
 
 
 if __name__ == '__main__':
