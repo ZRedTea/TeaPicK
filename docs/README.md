@@ -5,7 +5,7 @@
 <img src="https://img.shields.io/badge/Python-3.12+-blue" />
 <img src="https://img.shields.io/badge/Platform-Windows-yellow" />
 <img src="https://img.shields.io/badge/License-MITNC--1.0-red" />
-<img src="https://img.shields.io/badge/Version-1.2.1%20Ceylon-purple" />
+<img src="https://img.shields.io/badge/Version-2.0.0%20Darjeeling-purple" />
 
 </div>
 
@@ -53,9 +53,9 @@ TeaPicK 是一款基于 Python 的学生效率工具，帮助你省去反复手�
 - [x] 课程自动解析、检索与分组支持
 - [x] 多线程限速抢课与冲突自动识别
 - [x] 彩色日志、轮转清理与脱敏保护
-- [ ] 全新桌面控制台界面（浅蓝清透现代风，内置 WebView2 自动检测安装）
-- [ ] 定时开抢倒计时与可视化课程池搜索添加
-- [ ] 浅色/深色主题与中/英文界面切换
+- [x] 全新桌面控制台界面（浅蓝清透现代风，内置 WebView2 自动检测安装）
+- [x] 定时开抢倒计时与可视化课程池搜索添加
+- [x] 浅色/深色主题与中/英文界面切换
 
 ---
 
@@ -86,10 +86,15 @@ uv sync
 ```
 
 ### 🔧 启动运行
+默认启动桌面控制台：
 ```powershell
 uv run teapick
 ```
-也可以直接运行入口脚本：
+也可以传入 `--cli` 使用命令行模式：
+```powershell
+uv run teapick --cli
+```
+或者直接运行入口脚本：
 ```powershell
 uv run python src/TeaPicK/application.py
 ```
