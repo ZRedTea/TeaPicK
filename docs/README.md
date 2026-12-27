@@ -7,9 +7,9 @@
 轻巧、顺手、免折腾的高校教务系统选课助手
 
 [![Python](https://img.shields.io/badge/Python-3.12+-blue)](#快速开始)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20(CLI)-yellow)](#快速开始)
+[![Platform](https://img.shields.io/badge/Platform-Windows-yellow)](#快速开始)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-red)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.0.0%20Darjeeling-purple)](#开发路线)
+[![Version](https://img.shields.io/badge/Version-2.0.0--Darjeeling-purple)](#开发路线)
 
 [快速开始](#快速开始) · [安全准则](#安全准则与免责声明) · [工程规范](PROJECT_SPEC.md) · [前端设计](FRONTEND_SPEC.md) · [许可协议](../LICENSE)
 
