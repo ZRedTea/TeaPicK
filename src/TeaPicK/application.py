@@ -77,18 +77,25 @@ def run():
 def main(argv: list[str] | None = None) -> None:
     """TeaPicK 主入口：默认启动图形控制台，传入 --cli 使用命令行模式。"""
     args = sys.argv[1:] if argv is None else list(argv)
+    ConfigUtil.check_and_create_default_configs()
     if "--cli" in args:
-        ConfigUtil.check_and_create_default_configs()
         run()
         return
 
+    from TeaPicK import __codename__, __version__
+    from TeaPicK.ui.app import run_gui
     from TeaPicK.ui.startup_progress import StartupProgress
 
-    progress = StartupProgress(enabled=True)
-    progress.update(15, "正在检查与迁移配置文件...")
-    ConfigUtil.check_and_create_default_configs()
+    logger = LogManager("桌面启动")
+    logger.info(f"正在启动 TeaPicK {__version__} ({__codename__}) 图形界面")
+    try:
+        sys.stderr.flush()
+        sys.stdout.flush()
+    except Exception:
+        pass
 
-    from TeaPicK.ui.app import run_gui
+    progress = StartupProgress(enabled=True)
+    progress.update(15, "配置文件就绪，准备启动桌面控制台...")
 
     code = run_gui(progress=progress)
     if code == 2:

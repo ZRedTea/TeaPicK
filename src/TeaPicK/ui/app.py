@@ -14,7 +14,16 @@ from TeaPicK.utils.PathUtil import PathUtil
 def run_gui(progress: StartupProgress | None = None) -> int:
     """启动 TeaPicK PyWebView 桌面控制台。返回 2 表示缺少 WebView2 运行时。"""
     logger = LogManager("桌面启动")
-    prog = progress if progress is not None else StartupProgress(enabled=True)
+    if progress is None:
+        logger.info(f"正在启动 TeaPicK {__version__} ({__codename__}) 图形界面")
+        try:
+            sys.stderr.flush()
+            sys.stdout.flush()
+        except Exception:
+            pass
+        prog = StartupProgress(enabled=True)
+    else:
+        prog = progress
 
     prog.update(35, "正在检测 WebView2 运行时...")
     if not ensure_webview2_runtime(interactive=True):
@@ -70,7 +79,6 @@ def run_gui(progress: StartupProgress | None = None) -> int:
     webview_cache_dir = PathUtil.get_cache_dir() / "webview2"
     webview_cache_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info(f"正在启动 TeaPicK {__version__} ({__codename__}) 图形界面")
     try:
         webview.start(
             http_server=True,
