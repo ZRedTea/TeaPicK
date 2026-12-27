@@ -41,7 +41,7 @@
 
 ```text
 src/TeaPicK/
-├─ __init__.py                   暴露 __version__ = "1.0.0"
+├─ __init__.py                   暴露 __version__ 与 __codename__
 ├─ application.py                CLI 入口：main() / run()，保留脚本直跑 sys.path 引导
 ├─ handlers/
 │  └─ LoginHandler.py            Selenium 驱动三级回退、隔离 profile、弹窗容错、Cookie 导出、profileId 提取
@@ -133,12 +133,12 @@ uv run --offline python -m unittest discover -s tests -v
 - **预发布后缀**：开发内测用 `-alpha.N`，公开测试/等选课窗口实测用 `-beta.N`，发布候选版用 `-rc.N`。
 
 ### 6.2 茶韵系列版本代号（Codename）
-呼应项目名 `TeaPicK` 与作者 `RedTea`，每次 **`MAJOR` 或 `MINOR` 变更**时按英文字母顺序启用一个经典茶名作为版本代号（`PATCH` 修订与预发布版本沿用同一代号）：
+呼应项目名 `TeaPicK` 与作者 `RedTea`，按**重大里程碑或主版本线**按英文字母顺序启用一个经典茶名作为版本代号（同一版本线内的常规 `MINOR`/`PATCH` 与预发布版本可沿用同一代号）：
 
 | 版本线 | 代号 | 代表里程碑 |
 | --- | --- | --- |
 | `1.0.x` | **Assam** | 初代 CLI 选课工具版本 |
-| `1.1.x` | **Ceylon** | 后端并发加固、工程规范化、日志体系与 CI 完成（当前） |
+| `1.1.x–1.2.x` | **Ceylon** | 后端并发加固、工程规范化、`config.toml` + `courses.txt` 配置体系重构与桌面控制台预览（当前：`1.2.0`） |
 | `2.0.x` | **Darjeeling** | PyWebView 浅蓝清透现代风桌面控制台正式版（规划中） |
 
 后续代号按字母序延续：`Earl Grey` -> `Formosa` -> `Gyokuro` -> ...
