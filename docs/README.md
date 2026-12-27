@@ -74,20 +74,15 @@ uv sync
 ```
 
 ### ⚙️ 修改配置
-首次运行会自动生成默认配置文件，位于 `src/TeaPicK/config/`：
+首次运行会自动生成默认配置文件，位于 `src/TeaPicK/config/`（若检测到旧版 `websiteConfig.ini` / `LogConfig.ini` / `courseList.json` 会自动平滑迁移）：
 
-- **`websiteConfig.ini`**：确认教务系统地址并填写当前选课轮次的 `profile`（`profileId`）
-- **`courseList.json`**：填写想要选的课程名称与课程编号（分组课可选填 `groupId`）
+- **`config.toml`**：集中管理教务系统地址、当前选课轮次 `profile`（`profileId`）以及日志轮转与保留策略
+- **`courses.txt`**：一行一门课，支持空格 / Tab / 逗号分隔、`#` 注释，分组课可追加 `group=组ID`
 
-```json
-{
-    "course": {
-        "course1": {
-            "courseName": "信息检索",
-            "courseNo": "26271.28120030-1.08"
-        }
-    }
-}
+```text
+# 格式：课号 [课程名] [group=组ID]
+26271.28120030-1.08 信息检索
+26271.28120080-2.11 网络与信息安全 group=7478
 ```
 
 ### 🔧 启动运行

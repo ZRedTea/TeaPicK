@@ -107,12 +107,16 @@ class BusLogHandler(logging.Handler):
 
 
 def _load_log_settings() -> tuple[str, int, int, int]:
-    """从 LogConfig.ini 读取日志前缀与轮转/清理策略，缺省或非法值回退至安全默认值。"""
-    cfg = ConfigUtil.readConfigFile('LogConfig.ini', 'log-config')
-    log_name = str(cfg.get('logname', 'DebugLog')).strip() or 'DebugLog'
+    """从 config.toml [log] 读取日志前缀与轮转/清理策略，缺省或非法值回退至安全默认值。"""
+    cfg = ConfigUtil.readConfigFile(ConfigUtil.CONFIG_FILENAME, "log")
+    log_name = str(cfg.get("logname") or cfg.get("name") or "DebugLog").strip() or "DebugLog"
 
-    def _parse_int(key: str, default: int, minimum: int = 0) -> int:
-        raw = cfg.get(key)
+    def _parse_int(keys: tuple[str, ...], default: int, minimum: int = 0) -> int:
+        raw = None
+        for key in keys:
+            if key in cfg and cfg.get(key) is not None:
+                raw = cfg.get(key)
+                break
         if raw is None or str(raw).strip() == "":
             return default
         try:
@@ -121,9 +125,9 @@ def _load_log_settings() -> tuple[str, int, int, int]:
         except ValueError:
             return default
 
-    max_bytes_mb = _parse_int('maxbytesmb', DEFAULT_MAX_BYTES_MB, minimum=1)
-    backup_count = _parse_int('backupcount', DEFAULT_BACKUP_COUNT, minimum=1)
-    retention_days = _parse_int('retentiondays', DEFAULT_RETENTION_DAYS, minimum=0)
+    max_bytes_mb = _parse_int(("maxbytesmb", "max_bytes_mb"), DEFAULT_MAX_BYTES_MB, minimum=1)
+    backup_count = _parse_int(("backupcount", "backup_count"), DEFAULT_BACKUP_COUNT, minimum=1)
+    retention_days = _parse_int(("retentiondays", "retention_days"), DEFAULT_RETENTION_DAYS, minimum=0)
     return log_name, max_bytes_mb * 1024 * 1024, backup_count, retention_days
 
 

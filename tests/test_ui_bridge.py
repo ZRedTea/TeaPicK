@@ -45,26 +45,21 @@ class TestBridgeApi(unittest.TestCase):
         self.root = Path(self.tmpdir.name)
         self.cfg_dir = self.root / "config"
         self.cfg_dir.mkdir()
-        (self.cfg_dir / "websiteConfig.ini").write_text(
+        (self.cfg_dir / "config.toml").write_text(
             "[website]\n"
-            "loginURL=https://jwxt.example.edu/eams/loginExt.action\n"
-            "courseDataURL=https://jwxt.example.edu/eams/stdElectCourse!data.action\n"
-            "courseSelectURL=https://jwxt.example.edu/eams/stdElectCourse!batchOperator.action\n"
-            "profile=2026\n",
+            'login_url = "https://jwxt.example.edu/eams/loginExt.action"\n'
+            'course_data_url = "https://jwxt.example.edu/eams/stdElectCourse!data.action"\n'
+            'course_select_url = "https://jwxt.example.edu/eams/stdElectCourse!batchOperator.action"\n'
+            'profile = "2026"\n\n'
+            "[log]\n"
+            'name = "DebugLog"\n'
+            "max_bytes_mb = 10\n"
+            "backup_count = 5\n"
+            "retention_days = 14\n",
             encoding="utf-8",
         )
-        (self.cfg_dir / "courseList.json").write_text(
-            json.dumps(
-                {
-                    "course": {
-                        "course1": {
-                            "courseName": "信息检索",
-                            "courseNo": "26271.28120030-1.08",
-                        }
-                    }
-                },
-                ensure_ascii=False,
-            ),
+        (self.cfg_dir / "courses.txt").write_text(
+            "# 选课清单\n26271.28120030-1.08 信息检索\n",
             encoding="utf-8",
         )
 
@@ -113,6 +108,32 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(res_del["ok"])
         self.assertEqual(len(res_del["courses"]), 1)
         self.assertEqual(res_del["courses"][0]["courseNo"], "26271.CS201.01")
+
+    def test_import_courses_text_adds_and_updates(self):
+        res = self.api.import_courses_text(
+            "# 注释行\n"
+            "26271.28120030-1.08 信息检索（新版） group=555\n"
+            "网络与信息安全\t26271.28120080-2.11\n"
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["added"], 1)
+        self.assertEqual(res["updated"], 1)
+        self.assertEqual(len(res["courses"]), 2)
+
+        by_no = {c["courseNo"]: c for c in res["courses"]}
+        self.assertEqual(by_no["26271.28120030-1.08"]["courseName"], "信息检索（新版）")
+        self.assertEqual(by_no["26271.28120030-1.08"]["groupId"], "555")
+        self.assertEqual(by_no["26271.28120080-2.11"]["courseName"], "网络与信息安全")
+
+        txt = (self.cfg_dir / "courses.txt").read_text(encoding="utf-8")
+        self.assertIn("26271.28120030-1.08 信息检索（新版） group=555", txt)
+        self.assertIn("26271.28120080-2.11 网络与信息安全", txt)
+
+        calls = [c.args[0] for c in self.fake_window.evaluate_js.call_args_list]
+        self.assertTrue(any("teapick:courses_updated" in c for c in calls))
+
+        empty_res = self.api.import_courses_text("# 只有注释\n   \n")
+        self.assertFalse(empty_res["ok"])
 
     def test_search_course_pool_from_cache(self):
         cache_dir = self.root / "cache"

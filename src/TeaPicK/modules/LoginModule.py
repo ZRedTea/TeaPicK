@@ -13,7 +13,7 @@ class LoginModule:
     def __init__(self, browser_type):
         self.logger = LogManager("登录模块")
         self.session = None
-        self.url = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)["loginurl"]
+        self.url = ConfigUtil.get_website_config(require_profile=False)["loginurl"]
         self.logger.debug(f"初始化登录模块: browser={browser_type}, login_url={self.url}")
 
         self.loginHandler = LoginHandler(self.url, browser_type)
@@ -62,7 +62,7 @@ class LoginModule:
             return False
 
         try:
-            website_cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=False)
+            website_cfg = ConfigUtil.get_website_config(require_profile=False)
         except Exception as error:
             self.logger.warn(f"会话探活读取配置失败: {error}")
             return False

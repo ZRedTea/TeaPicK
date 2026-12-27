@@ -215,34 +215,53 @@
         <button id="modalCloseBtn" class="btn btn-sm" type="button" data-i18n="closeBtn">关闭</button>
       </div>
       <div class="modal-body">
-        <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
-          <div class="field">
-            <label for="modalCourseName" data-i18n="courseNameLabel">课程名称</label>
-            <input id="modalCourseName" class="input" type="text" placeholder="信息检索" />
-          </div>
-          <div class="field">
-            <label for="modalCourseNo" data-i18n="courseNoLabel">课程编号 (长)</label>
-            <input id="modalCourseNo" class="input mono" type="text" placeholder="26271.28120030-1.08" />
-          </div>
-        </div>
-        <div class="form-grid" style="grid-template-columns: 1fr auto; align-items: end;">
-          <div class="field">
-            <label for="modalGroupId" data-i18n="groupIdLabel">分组 ID (可选)</label>
-            <input id="modalGroupId" class="input mono" type="text" placeholder="留空表示不分组" />
-          </div>
-          <button id="modalSaveBtn" class="btn btn-primary" type="button" data-i18n="saveBtn">保存课程</button>
+        <div class="modal-tabs" role="tablist">
+          <button class="modal-tab-btn active" type="button" data-modal-tab="manual" data-i18n="tabManual">手动添加</button>
+          <button class="modal-tab-btn" type="button" data-modal-tab="batch" data-i18n="tabBatch">批量粘贴导入</button>
+          <button class="modal-tab-btn" type="button" data-modal-tab="pool" data-i18n="tabPool">课程池检索</button>
         </div>
 
-        <hr style="border: 0; border-top: 1px solid var(--border-subtle); width: 100%; margin: 2px 0;" />
-
-        <div class="field">
-          <label for="poolSearchInput" data-i18n="poolSearchLabel">从课程池检索（支持课名 / 课号 / 教师）</label>
-          <div style="display: flex; gap: 8px;">
-            <input id="poolSearchInput" class="input" type="text" placeholder="输入关键词搜索..." />
-            <button id="poolSearchBtn" class="btn" type="button" data-i18n="searchBtn">搜索</button>
+        <div id="modalTabManual" class="modal-tab-pane active">
+          <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+            <div class="field">
+              <label for="modalCourseName" data-i18n="courseNameLabel">课程名称</label>
+              <input id="modalCourseName" class="input" type="text" placeholder="信息检索" />
+            </div>
+            <div class="field">
+              <label for="modalCourseNo" data-i18n="courseNoLabel">课程编号 (长)</label>
+              <input id="modalCourseNo" class="input mono" type="text" placeholder="26271.28120030-1.08" />
+            </div>
+          </div>
+          <div class="form-grid" style="grid-template-columns: 1fr auto; align-items: end;">
+            <div class="field">
+              <label for="modalGroupId" data-i18n="groupIdLabel">分组 ID (可选)</label>
+              <input id="modalGroupId" class="input mono" type="text" placeholder="留空表示不分组" />
+            </div>
+            <button id="modalSaveBtn" class="btn btn-primary" type="button" data-i18n="saveBtn">保存课程</button>
           </div>
         </div>
-        <div id="poolResults" class="pool-results"></div>
+
+        <div id="modalTabBatch" class="modal-tab-pane">
+          <div class="field">
+            <label for="batchCoursesInput" data-i18n="batchImportLabel">粘贴课程清单（每行一门）</label>
+            <div class="field-hint" data-i18n="batchImportHint">一行一门课：课号 课程名 [group=组ID]，支持直接从表格复制粘贴，# 开头为注释</div>
+            <textarea id="batchCoursesInput" class="input mono" rows="6" data-i18n-placeholder="batchImportPlaceholder" placeholder="26271.28120030-1.08 信息检索&#10;26271.28120080-2.11 网络与信息安全 group=7478"></textarea>
+          </div>
+          <div class="header-actions" style="justify-content: flex-end;">
+            <button id="batchImportBtn" class="btn btn-primary" type="button" data-i18n="batchImportBtn">导入到课程列表</button>
+          </div>
+        </div>
+
+        <div id="modalTabPool" class="modal-tab-pane">
+          <div class="field">
+            <label for="poolSearchInput" data-i18n="poolSearchLabel">从课程池检索（支持课名 / 课号 / 教师）</label>
+            <div style="display: flex; gap: 8px;">
+              <input id="poolSearchInput" class="input" type="text" placeholder="输入关键词搜索..." />
+              <button id="poolSearchBtn" class="btn" type="button" data-i18n="searchBtn">搜索</button>
+            </div>
+          </div>
+          <div id="poolResults" class="pool-results"></div>
+        </div>
       </div>
     </div>
   </div>

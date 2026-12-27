@@ -85,12 +85,130 @@ class TestConfigPersistenceP1(unittest.TestCase):
                 saved = ConfigUtil.save_course_list(courses)
                 self.assertEqual(len(saved), 2)
 
-                loaded = ConfigUtil.readJsonCourseConfigFile("courseList.json")
+                txt_content = (Path(tmpdir) / "courses.txt").read_text(encoding="utf-8")
+                self.assertIn("NO-001 课A group=7478", txt_content)
+                self.assertIn("NO-002 课B", txt_content)
+
+                loaded = ConfigUtil.load_courses()
                 self.assertEqual(len(loaded), 2)
                 self.assertEqual(loaded[0].getCourseName(), "课A")
                 self.assertEqual(loaded[0].getGroupId(), "7478")
                 self.assertEqual(loaded[1].getCourseNo(), "NO-002")
                 self.assertIsNone(loaded[1].getGroupId())
+
+    def test_toml_save_preserves_log_section(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = Path(tmpdir) / "config.toml"
+            cfg_path.write_text(
+                '[website]\n'
+                'login_url = "https://jwxt.example.edu/eams/loginExt.action"\n'
+                'course_data_url = "https://jwxt.example.edu/eams/stdElectCourse!data.action"\n'
+                'course_select_url = "https://jwxt.example.edu/eams/stdElectCourse!batchOperator.action"\n'
+                'profile = "1001"\n\n'
+                '[log]\n'
+                'name = "CustomLog"\n'
+                'max_bytes_mb = 20\n'
+                'backup_count = 7\n'
+                'retention_days = 30\n',
+                encoding="utf-8",
+            )
+            with patch.object(ConfigUtil, "_get_config_dir", return_value=tmpdir):
+                ConfigUtil.update_profile_id("2026")
+                log_cfg = ConfigUtil.get_log_config()
+                web_cfg = ConfigUtil.get_website_config()
+
+            self.assertEqual(web_cfg["profile"], "2026")
+            self.assertEqual(log_cfg["logname"], "CustomLog")
+            self.assertEqual(log_cfg["maxbytesmb"], 20)
+            self.assertEqual(log_cfg["backupcount"], 7)
+            self.assertEqual(log_cfg["retentiondays"], 30)
+
+    def test_parse_courses_text_formats_and_deduplication(self):
+        raw = "\n".join(
+            [
+                "",
+                "# 井号注释",
+                "; 分号注释",
+                "// 双斜杠注释",
+                "26271.28120030-1.08 信息检索   # 行内注释",
+                "网络与信息安全\t26271.28120080-2.11",
+                "25262.28120190-3.09, 嵌入式系统与应用, group=7478",
+                "25262.99990001-1.01，数据结构，9988",
+                "25262.00000002-1.02",
+                "26271.28120030-1.08 重复课名应忽略",
+                "25262.12345678-1.03|操作系统|groupId:1234",
+            ]
+        )
+        parsed = ConfigUtil.parse_courses_text(raw)
+        self.assertEqual(len(parsed), 6)
+
+        self.assertEqual(parsed[0].getCourseNo(), "26271.28120030-1.08")
+        self.assertEqual(parsed[0].getCourseName(), "信息检索")
+        self.assertIsNone(parsed[0].getGroupId())
+
+        self.assertEqual(parsed[1].getCourseNo(), "26271.28120080-2.11")
+        self.assertEqual(parsed[1].getCourseName(), "网络与信息安全")
+
+        self.assertEqual(parsed[2].getCourseNo(), "25262.28120190-3.09")
+        self.assertEqual(parsed[2].getCourseName(), "嵌入式系统与应用")
+        self.assertEqual(parsed[2].getGroupId(), "7478")
+
+        self.assertEqual(parsed[3].getCourseNo(), "25262.99990001-1.01")
+        self.assertEqual(parsed[3].getCourseName(), "数据结构")
+        self.assertEqual(parsed[3].getGroupId(), "9988")
+
+        self.assertEqual(parsed[4].getCourseNo(), "25262.00000002-1.02")
+        self.assertEqual(parsed[4].getCourseName(), "25262.00000002-1.02")
+
+        self.assertEqual(parsed[5].getCourseNo(), "25262.12345678-1.03")
+        self.assertEqual(parsed[5].getCourseName(), "操作系统")
+        self.assertEqual(parsed[5].getGroupId(), "1234")
+
+    def test_migrate_legacy_configs_and_defaults(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "websiteConfig.ini").write_text(
+                "[website]\n"
+                "loginURL=https://jwxt.legacy.edu/eams/loginExt.action\n"
+                "courseDataURL=https://jwxt.legacy.edu/eams/stdElectCourse!data.action\n"
+                "courseSelectURL=https://jwxt.legacy.edu/eams/stdElectCourse!batchOperator.action\n"
+                "profile=7777\n",
+                encoding="utf-8",
+            )
+            (root / "LogConfig.ini").write_text(
+                "[log-config]\nLogName = LegacyLog\n",
+                encoding="utf-8",
+            )
+            (root / "courseList.json").write_text(
+                '{"course": {"course1": {"courseName": "迁移课程", "courseNo": "NO-MIG-1", "groupId": "42"}}}',
+                encoding="utf-8",
+            )
+
+            with patch.object(ConfigUtil, "_get_config_dir", return_value=tmpdir):
+                migrated = ConfigUtil.migrate_legacy_configs()
+                self.assertEqual(migrated, ["config.toml", "courses.txt"])
+
+                web = ConfigUtil.get_website_config()
+                log = ConfigUtil.get_log_config()
+                courses = ConfigUtil.load_courses()
+
+            self.assertEqual(web["profile"], "7777")
+            self.assertEqual(web["loginurl"], "https://jwxt.legacy.edu/eams/loginExt.action")
+            self.assertEqual(log["logname"], "LegacyLog")
+            self.assertEqual(len(courses), 1)
+            self.assertEqual(courses[0].getCourseName(), "迁移课程")
+            self.assertEqual(courses[0].getGroupId(), "42")
+
+        with tempfile.TemporaryDirectory() as empty_dir:
+            empty_root = Path(empty_dir)
+            with patch.object(ConfigUtil, "_get_config_dir", return_value=empty_dir):
+                ConfigUtil.check_and_create_default_configs()
+            self.assertTrue((empty_root / "config.toml").is_file())
+            self.assertTrue((empty_root / "courses.txt").is_file())
+            self.assertFalse((empty_root / "sessionConfig.ini").exists())
+            self.assertFalse((empty_root / "websiteConfig.ini").exists())
+            self.assertFalse((empty_root / "LogConfig.ini").exists())
+            self.assertFalse((empty_root / "courseList.json").exists())
 
 
 class TestProfileIdExtractionP1(unittest.TestCase):
@@ -228,7 +346,7 @@ class TestSelectModuleCallbacksAndInMemoryCoursesP1(unittest.TestCase):
         )
         courses = [CourseModel("课1", "NO-1"), CourseModel("课2", "NO-2")]
         with patch("TeaPicK.modules.CourseModule.LogManager", return_value=MagicMock()), patch(
-            "TeaPicK.modules.CourseModule.ConfigUtil.readJsonCourseConfigFile", return_value=courses
+            "TeaPicK.modules.CourseModule.ConfigUtil.load_courses", return_value=courses
         ), patch("TeaPicK.utils.CourseIdUtil.CourseIdUtil.getCourseJson", return_value=sample_data), patch(
             "TeaPicK.utils.CourseIdUtil.CourseIdUtil._get_logger", return_value=MagicMock()
         ), patch("builtins.open", side_effect=AssertionError("should not read disk inside loop")):

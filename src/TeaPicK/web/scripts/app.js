@@ -51,6 +51,10 @@ function applyLang(lang) {
     const key = el.dataset.i18n;
     el.textContent = t(key);
   });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    el.placeholder = t(key);
+  });
   renderSessionPill();
   renderCourses();
   renderControls();
@@ -293,13 +297,25 @@ function renderAbout() {
   renderDirs();
 }
 
+function switchModalTab(tab) {
+  const activeTab = ["manual", "batch", "pool"].includes(tab) ? tab : "manual";
+  document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.modalTab === activeTab);
+  });
+  $("modalTabManual").classList.toggle("active", activeTab === "manual");
+  $("modalTabBatch").classList.toggle("active", activeTab === "batch");
+  $("modalTabPool").classList.toggle("active", activeTab === "pool");
+}
+
 function openCourseModal(course = null) {
   $("modalTitle").textContent = course ? t("modalEditTitle") : t("modalAddTitle");
   $("modalCourseName").value = course?.courseName || "";
   $("modalCourseNo").value = course?.courseNo || "";
   $("modalGroupId").value = course?.groupId || "";
+  $("batchCoursesInput").value = "";
   $("poolSearchInput").value = "";
   $("poolResults").innerHTML = "";
+  switchModalTab("manual");
   $("courseModal").classList.add("open");
 }
 
@@ -398,6 +414,27 @@ function bindEvents() {
   $("modalCloseBtn").addEventListener("click", closeCourseModal);
   $("courseModal").addEventListener("click", (e) => {
     if (e.target === $("courseModal")) closeCourseModal();
+  });
+
+  document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchModalTab(btn.dataset.modalTab));
+  });
+
+  $("batchImportBtn").addEventListener("click", async () => {
+    const raw = $("batchCoursesInput").value;
+    const res = await callApi("import_courses_text", raw);
+    if (res.ok) {
+      state.courses = res.courses;
+      renderCourses();
+      const msg = t("batchImportSuccess")
+        .replace("{added}", String(res.added ?? 0))
+        .replace("{updated}", String(res.updated ?? 0));
+      toast(msg);
+      $("batchCoursesInput").value = "";
+      closeCourseModal();
+    } else {
+      toast(res.error || "import failed", true);
+    }
   });
 
   $("modalSaveBtn").addEventListener("click", async () => {

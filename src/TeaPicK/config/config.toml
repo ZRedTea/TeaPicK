@@ -1,0 +1,14 @@
+# TeaPicK 主配置文件（TOML 格式，# 开头为注释）
+
+[website]
+login_url = "https://jwxt.sias.edu.cn/eams/loginExt.action"
+course_data_url = "https://jwxt.sias.edu.cn/eams/stdElectCourse!data.action"
+course_select_url = "https://jwxt.sias.edu.cn/eams/stdElectCourse!batchOperator.action"
+# 当前选课轮次的 profileId（模拟登录后会自动更新）
+profile = "2026"
+
+[log]
+name = "DebugLog"
+max_bytes_mb = 10
+backup_count = 5
+retention_days = 14

@@ -64,7 +64,7 @@ class SelectModule:
         self.logger.info("正在初始化...")
         self.session = session
         self.courseList = list(courseList)
-        website_cfg = ConfigUtil.get_website_config("websiteConfig.ini", require_profile=True)
+        website_cfg = ConfigUtil.get_website_config(require_profile=True)
         self.url = website_cfg["courseselecturl"]
         self.profile = website_cfg["profile"]
 

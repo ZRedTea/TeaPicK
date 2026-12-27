@@ -124,7 +124,7 @@ class TeaPicKController:
 
     def _read_website_config_safe(self) -> dict:
         try:
-            return ConfigUtil.readConfigFile("websiteConfig.ini", "website")
+            return ConfigUtil.readConfigFile(ConfigUtil.CONFIG_FILENAME, "website")
         except Exception:
             return {
                 "loginurl": "",
@@ -135,7 +135,7 @@ class TeaPicKController:
 
     def _reload_courses_locked(self) -> list[CourseModel]:
         try:
-            loaded = ConfigUtil.readJsonCourseConfigFile("courseList.json")
+            loaded = ConfigUtil.load_courses()
         except Exception as error:
             self._logger.warn(f"读取课程列表失败: {error}")
             loaded = []
@@ -309,6 +309,39 @@ class TeaPicKController:
             return {"ok": True, "courses": courses}
         except Exception as error:
             return {"ok": False, "error": str(error)}
+
+    def import_courses_text(self, raw_text: str) -> dict:
+        parsed = ConfigUtil.parse_courses_text(str(raw_text or ""))
+        if not parsed:
+            return {"ok": False, "error": "未识别到有效的课程行"}
+
+        try:
+            added = 0
+            updated = 0
+            with self._lock:
+                existing_by_no = {c.getCourseNo(): c for c in self._courses}
+                for item in parsed:
+                    no = item.getCourseNo()
+                    if no in existing_by_no:
+                        target = existing_by_no[no]
+                        target.setCourseName(item.getCourseName())
+                        target.setGroupId(item.getGroupId())
+                        updated += 1
+                    else:
+                        self._courses.append(item)
+                        existing_by_no[no] = item
+                        self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
+                        added += 1
+                ConfigUtil.save_course_list(self._courses)
+                courses = self._serialize_courses_locked()
+            self._logger.info(f"批量导入完成：新增 {added} 门，更新 {updated} 门")
+            self._emit("teapick:courses_updated", {"courses": courses})
+            return {"ok": True, "added": added, "updated": updated, "courses": courses}
+        except Exception as error:
+            short_err = _short_error(error)
+            self._logger.error(f"批量导入课程失败: {short_err}")
+            self._logger.debug(f"详细异常: {error}")
+            return {"ok": False, "error": short_err}
 
     def start_login(
         self,
@@ -668,6 +701,9 @@ class BridgeApi:
 
     def delete_course(self, course_no: str) -> dict:
         return self._controller.delete_course(course_no)
+
+    def import_courses_text(self, raw_text: str) -> dict:
+        return self._controller.import_courses_text(raw_text)
 
     def start_login(self, browser_type: str = "chrome", keep_open: bool = True, auto_update_profile: bool = True) -> dict:
         return self._controller.start_login(browser_type, keep_open, auto_update_profile)

@@ -22,8 +22,8 @@ class CourseModule:
         :return: course_list
         """
         start = time.monotonic()
-        courseList = ConfigUtil.readJsonCourseConfigFile("courseList.json")
-        self.logger.debug(f"从 courseList.json 读取到 {len(courseList)} 门课程")
+        courseList = ConfigUtil.load_courses()
+        self.logger.debug(f"从 courses.txt 读取到 {len(courseList)} 门课程")
 
         if progress_callback is not None:
             progress_callback("正在下载课程数据…")
@@ -46,7 +46,7 @@ class CourseModule:
                             for g in groups
                         )
                         self.logger.warn(
-                            f"课程 {course} 包含多个课程组，可在 courseList.json 中指定 groupId: {options}"
+                            f"课程 {course} 包含多个课程组，可在 courses.txt 中追加 group=<id> 指定: {options}"
                         )
             else:
                 unmatched += 1
