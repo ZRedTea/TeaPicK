@@ -9,10 +9,11 @@
 
 A lightweight, clean, zero-hassle course selection assistant for university EAMS portals
 
-[![Python](https://img.shields.io/badge/Python-3.12+-blue)](#quick-start)
-[![Platform](https://img.shields.io/badge/Platform-Windows-yellow)](#quick-start)
-[![License](https://img.shields.io/badge/License-MITNC--1.0-red)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.1.5--Darjeeling-purple)](#roadmap)
+[![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](#quick-start)
+[![Platform](https://img.shields.io/badge/Platform-Windows-yellow.svg)](#quick-start)
+[![License](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](../LICENSE)
+[![Version](https://img.shields.io/badge/Version-2.1.5-purple.svg)](#roadmap)
+[![Codename](https://img.shields.io/badge/Codename-Darjeeling-0ea5e9.svg)](#roadmap)
 
 [Quick Start](#quick-start) · [Safety & Disclaimer](#safety-guidelines--disclaimer) · [Project Spec](PROJECT_SPEC.md) · [Frontend Spec](FRONTEND_SPEC.md) · [License](../LICENSE)
 
