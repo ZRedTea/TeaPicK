@@ -108,6 +108,37 @@ function applyLang(lang) {
   renderCourses();
   renderControls();
   renderDirs();
+  requestAnimationFrame(() => {
+    syncNavIndicator(false);
+    syncModalTabIndicator(false);
+  });
+}
+
+function syncPillIndicator(indicatorEl, targetBtn, animate = true) {
+  if (!indicatorEl || !targetBtn || targetBtn.offsetWidth === 0) return;
+  const x = targetBtn.offsetLeft;
+  const w = targetBtn.offsetWidth;
+  if (!animate) {
+    indicatorEl.classList.remove("animated");
+    indicatorEl.style.transform = `translateX(${x}px)`;
+    indicatorEl.style.width = `${w}px`;
+    void indicatorEl.offsetWidth;
+    requestAnimationFrame(() => indicatorEl.classList.add("animated"));
+    return;
+  }
+  if (!indicatorEl.classList.contains("animated")) {
+    indicatorEl.classList.add("animated");
+  }
+  indicatorEl.style.transform = `translateX(${x}px)`;
+  indicatorEl.style.width = `${w}px`;
+}
+
+function syncNavIndicator(animate = true) {
+  syncPillIndicator($("navIndicator"), document.querySelector(".nav-btn.active"), animate);
+}
+
+function syncModalTabIndicator(animate = true) {
+  syncPillIndicator($("modalTabIndicator"), document.querySelector(".modal-tab-btn.active"), animate);
 }
 
 function switchPage(page) {
@@ -116,6 +147,7 @@ function switchPage(page) {
   $("navSettings").classList.toggle("active", !isWorkbench);
   $("pageWorkbench").classList.toggle("active", isWorkbench);
   $("pageSettings").classList.toggle("active", !isWorkbench);
+  syncNavIndicator(true);
 }
 
 function renderSessionPill() {
@@ -349,7 +381,7 @@ function renderAbout() {
   renderDirs();
 }
 
-function switchModalTab(tab) {
+function switchModalTab(tab, animate = true) {
   const activeTab = ["manual", "batch", "pool"].includes(tab) ? tab : "manual";
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.modalTab === activeTab);
@@ -357,6 +389,7 @@ function switchModalTab(tab) {
   $("modalTabManual").classList.toggle("active", activeTab === "manual");
   $("modalTabBatch").classList.toggle("active", activeTab === "batch");
   $("modalTabPool").classList.toggle("active", activeTab === "pool");
+  syncModalTabIndicator(animate);
 }
 
 function openCourseModal(course = null) {
@@ -367,8 +400,9 @@ function openCourseModal(course = null) {
   $("batchCoursesInput").value = "";
   $("poolSearchInput").value = "";
   $("poolResults").innerHTML = "";
-  switchModalTab("manual");
+  switchModalTab("manual", false);
   $("courseModal").classList.add("open");
+  requestAnimationFrame(() => syncModalTabIndicator(false));
 }
 
 function closeCourseModal() {
@@ -722,6 +756,16 @@ async function init() {
   state.summary = d.summary || { succeeded: 0, failed: 0 };
   state.logs = d.recentLogs || [];
   state.about = d.about || null;
+
+  window.addEventListener("resize", () => {
+    syncNavIndicator(false);
+    syncModalTabIndicator(false);
+  });
+  document.fonts?.ready?.then(() => {
+    syncNavIndicator(false);
+    syncModalTabIndicator(false);
+  });
+  requestAnimationFrame(() => syncNavIndicator(false));
 
   renderAbout();
   renderSessionPill();

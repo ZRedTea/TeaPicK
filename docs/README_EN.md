@@ -12,7 +12,7 @@ A lightweight, clean, zero-hassle course selection assistant for university EAMS
 [![Python](https://img.shields.io/badge/Python-3.12+-blue)](#quick-start)
 [![Platform](https://img.shields.io/badge/Platform-Windows-yellow)](#quick-start)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-red)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.1.0--Darjeeling-purple)](#roadmap)
+[![Version](https://img.shields.io/badge/Version-2.1.1--Darjeeling-purple)](#roadmap)
 
 [Quick Start](#quick-start) · [Safety & Disclaimer](#safety-guidelines--disclaimer) · [Project Spec](PROJECT_SPEC.md) · [Frontend Spec](FRONTEND_SPEC.md) · [License](../LICENSE)
 
@@ -36,7 +36,7 @@ A lightweight, clean, zero-hassle course selection assistant for university EAMS
 
 ## Safety Guidelines & Disclaimer
 
-> Current version: **`2.1.0 Darjeeling`** (PyWebView sky-blue translucent desktop console + streamlined `config.toml` / `courses.txt` configuration). Login flow, course pool parsing, and 52 unit tests are verified; end-to-end live POST selection will be further validated during the next open course selection window.
+> Current version: **`2.1.1 Darjeeling`** (PyWebView sky-blue translucent desktop console + streamlined `config.toml` / `courses.txt` configuration). Login flow, course pool parsing, and 52 unit tests are verified; end-to-end live POST selection will be further validated during the next open course selection window.
 
 1. This project is strictly intended for educational research and personal productivity, and has **no official affiliation** with any university academic office or EAMS vendor.
 2. This project **does not** bypass authentication or CAPTCHAs, and does not collect, store in plaintext, or upload credentials. Users sign in personally inside the launched browser window; session cookies stay in local memory only and are masked in logs.
@@ -98,7 +98,7 @@ TeaPicK/
 │   ├── PROJECT_SPEC.md           # Engineering spec, architecture & versioning policy
 │   └── FRONTEND_SPEC.md          # PyWebView desktop console design spec
 ├── src/TeaPicK/
-│   ├── __init__.py               # Package version & tea codename (2.1.0 Darjeeling)
+│   ├── __init__.py               # Package version & tea codename (2.1.1 Darjeeling)
 │   ├── application.py            # Dual-mode entrypoint: GUI by default, --cli for terminal
 │   ├── config/
 │   │   ├── config.toml           # Unified config (endpoints + profileId + log policy)

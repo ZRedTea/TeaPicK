@@ -80,6 +80,7 @@ body {
 }
 
 .nav-switch {
+  position: relative;
   display: inline-flex;
   padding: 3px;
   gap: 4px;
@@ -88,7 +89,26 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
+.pill-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-shadow);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width;
+}
+
+.pill-indicator.animated {
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), width 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 .nav-btn {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
@@ -98,17 +118,16 @@ body {
   padding: 6px 16px;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: color 0.2s ease;
 }
 
 .nav-btn:hover {
   color: var(--text-primary);
 }
 
-.nav-btn.active {
+.nav-btn.active,
+.nav-btn.active:hover {
   color: #fff;
-  background: var(--accent-gradient);
-  box-shadow: var(--accent-shadow);
 }
 
 .topbar-right {
@@ -914,6 +933,7 @@ textarea.input {
 }
 
 .modal-tabs {
+  position: relative;
   display: inline-flex;
   align-self: flex-start;
   padding: 3px;
@@ -924,6 +944,8 @@ textarea.input {
 }
 
 .modal-tab-btn {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
@@ -933,17 +955,16 @@ textarea.input {
   padding: 5px 14px;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: color 0.2s ease;
 }
 
 .modal-tab-btn:hover {
   color: var(--text-primary);
 }
 
-.modal-tab-btn.active {
+.modal-tab-btn.active,
+.modal-tab-btn.active:hover {
   color: #fff;
-  background: var(--accent-gradient);
-  box-shadow: var(--accent-shadow);
 }
 
 .modal-tab-pane {

@@ -85,7 +85,7 @@
 - **外观主题**：浅色（默认天蓝清透风）/ 深色（深空暗蓝风）。
 - **界面语言**：简体中文 / English（轻量 `scripts/i18n.js` 字典即时切换）。
 - **站点与运行时目录**：编辑保存 `config.toml` 的 3 个教务接口 URL；展示 `PathUtil` 统一目录（`config` / `logs` / `cache` / `browser-profiles`）与打开按钮；提供手动关闭已保持打开的登录浏览器按钮。
-- **关于**：动态读取 `TeaPicK.__version__` 与 `TeaPicK.__codename__`（当前版本为 `2.1.0 Darjeeling`）、协议（`MITNC-1.0`）、Python 版本与 WebView2 运行时状态、项目链接。
+- **关于**：动态读取 `TeaPicK.__version__` 与 `TeaPicK.__codename__`（当前版本为 `2.1.1 Darjeeling`）、协议（`MITNC-1.0`）、Python 版本与 WebView2 运行时状态、项目链接。
 
 ---
 

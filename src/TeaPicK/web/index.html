@@ -16,10 +16,11 @@
           <img src="assets/icon.png" alt="TeaPicK" class="brand-icon" />
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">2.1.0 Darjeeling</span>
+        <span id="versionPill" class="version-pill">2.1.1 Darjeeling</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
+        <span id="navIndicator" class="pill-indicator" aria-hidden="true"></span>
         <button id="navWorkbench" class="nav-btn active" type="button" data-i18n="navWorkbench">抢课工作台</button>
         <button id="navSettings" class="nav-btn" type="button" data-i18n="navSettings">设置</button>
       </nav>
@@ -220,6 +221,7 @@
       </div>
       <div class="modal-body">
         <div class="modal-tabs" role="tablist">
+          <span id="modalTabIndicator" class="pill-indicator" aria-hidden="true"></span>
           <button class="modal-tab-btn active" type="button" data-modal-tab="manual" data-i18n="tabManual">手动添加</button>
           <button class="modal-tab-btn" type="button" data-modal-tab="batch" data-i18n="tabBatch">批量粘贴导入</button>
           <button class="modal-tab-btn" type="button" data-modal-tab="pool" data-i18n="tabPool">课程池检索</button>
