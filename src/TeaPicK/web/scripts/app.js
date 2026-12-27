@@ -18,7 +18,56 @@ const state = {
   countdownTimer: null,
 };
 
+const MIN_INTERVAL = 0.5;
+const MAX_INTERVAL = 60;
+const INTERVAL_STEP = 0.5;
+
 const $ = (id) => document.getElementById(id);
+
+function sanitizeDecimalText(raw) {
+  let cleaned = String(raw ?? "").replace(/[。，]/g, ".").replace(/[^0-9.]/g, "");
+  const dotIdx = cleaned.indexOf(".");
+  if (dotIdx !== -1) {
+    cleaned = cleaned.slice(0, dotIdx + 1) + cleaned.slice(dotIdx + 1).replace(/\./g, "");
+  }
+  return cleaned;
+}
+
+function parseIntervalRaw(raw) {
+  const cleaned = sanitizeDecimalText(raw);
+  if (!cleaned || cleaned === ".") return null;
+  const num = Number.parseFloat(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+function formatInterval(val) {
+  return String(Number(val.toFixed(2)));
+}
+
+function updateIntervalButtons() {
+  const val = parseIntervalRaw($("intervalInput").value);
+  const current = val === null ? MIN_INTERVAL : val;
+  $("intervalDecBtn").disabled = current <= MIN_INTERVAL;
+  $("intervalIncBtn").disabled = current >= MAX_INTERVAL;
+}
+
+function setIntervalValue(val) {
+  const clamped = Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, val));
+  $("intervalInput").value = formatInterval(clamped);
+  updateIntervalButtons();
+  return clamped;
+}
+
+function stepInterval(delta) {
+  const cur = parseIntervalRaw($("intervalInput").value) ?? MIN_INTERVAL;
+  const next = Math.round((cur + delta) * 100) / 100;
+  setIntervalValue(next);
+}
+
+function getEffectiveInterval() {
+  const parsed = parseIntervalRaw($("intervalInput").value);
+  return setIntervalValue(parsed ?? MIN_INTERVAL);
+}
 
 function t(key) {
   return (I18N[state.lang] && I18N[state.lang][key]) || I18N["zh-CN"][key] || key;
@@ -193,10 +242,13 @@ function renderControls() {
   const showCountdown = !!state.scheduledAt;
   $("countdownPill").style.display = showCountdown ? "inline-flex" : "none";
   if (showCountdown) {
-    $("scheduleBox").style.display = "inline-flex";
     $("scheduleToggle").checked = true;
     updateCountdown();
   }
+  const scheduleChecked = $("scheduleToggle").checked;
+  $("scheduleBar").classList.toggle("active", scheduleChecked);
+  $("scheduleToggle").disabled = busy;
+  $("scheduleTimeInput").disabled = !scheduleChecked || busy;
 }
 
 function updateCountdown() {
@@ -477,8 +529,31 @@ function bindEvents() {
     }
   });
 
+  $("intervalDecBtn").addEventListener("click", () => stepInterval(-INTERVAL_STEP));
+  $("intervalIncBtn").addEventListener("click", () => stepInterval(INTERVAL_STEP));
+  $("intervalInput").addEventListener("input", () => {
+    const input = $("intervalInput");
+    const sanitized = sanitizeDecimalText(input.value);
+    if (input.value !== sanitized) {
+      input.value = sanitized;
+    }
+    updateIntervalButtons();
+  });
+  $("intervalInput").addEventListener("blur", () => getEffectiveInterval());
+  $("intervalInput").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      stepInterval(INTERVAL_STEP);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      stepInterval(-INTERVAL_STEP);
+    } else if (e.key === "Enter") {
+      getEffectiveInterval();
+      e.target.blur();
+    }
+  });
+
   $("scheduleToggle").addEventListener("change", () => {
-    $("scheduleBox").style.display = $("scheduleToggle").checked ? "inline-flex" : "none";
     renderControls();
   });
 
@@ -509,7 +584,7 @@ function bindEvents() {
   });
 
   $("startBtn").addEventListener("click", async () => {
-    const interval = Math.max(0.5, Number($("intervalInput").value) || 0.5);
+    const interval = getEffectiveInterval();
     const stopPerm = $("stopPermanentToggle").checked;
     if ($("scheduleToggle").checked) {
       const targetIso = $("scheduleTimeInput").value;
@@ -652,6 +727,7 @@ async function init() {
   renderSessionPill();
   renderCourses();
   renderControls();
+  updateIntervalButtons();
   renderAllLogs();
 }
 

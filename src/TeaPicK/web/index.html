@@ -19,7 +19,7 @@
           </svg>
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">1.2.0 Ceylon</span>
+        <span id="versionPill" class="version-pill">1.2.1 Ceylon</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
@@ -65,7 +65,11 @@
                 </div>
                 <div class="field">
                   <label for="intervalInput" data-i18n="intervalLabel">抢课间隔 (秒)</label>
-                  <input id="intervalInput" class="input mono" type="number" min="0.5" max="60" step="0.5" value="0.5" />
+                  <div class="stepper">
+                    <button id="intervalDecBtn" class="stepper-btn" type="button" aria-label="Decrease interval">-</button>
+                    <input id="intervalInput" class="input mono stepper-input" type="text" inputmode="decimal" autocomplete="off" value="0.5" />
+                    <button id="intervalIncBtn" class="stepper-btn" type="button" aria-label="Increase interval">+</button>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="browserSelect" data-i18n="browserLabel">浏览器</label>
@@ -76,15 +80,18 @@
                 </div>
               </div>
 
-              <div class="options-row">
-                <label class="toggle">
+              <div id="scheduleBar" class="schedule-bar">
+                <label class="toggle schedule-toggle">
                   <input id="scheduleToggle" type="checkbox" />
                   <span data-i18n="scheduleLabel">定时开抢</span>
                 </label>
-                <div id="scheduleBox" class="schedule-box" style="display: none;">
-                  <input id="scheduleTimeInput" class="input mono" type="datetime-local" step="1" />
+                <div id="scheduleBox" class="schedule-box">
+                  <input id="scheduleTimeInput" class="input mono" type="datetime-local" step="1" disabled />
                   <span id="countdownPill" class="countdown-pill" style="display: none;">--:--:--</span>
                 </div>
+              </div>
+
+              <div class="options-row">
                 <label class="toggle">
                   <input id="stopPermanentToggle" type="checkbox" checked />
                   <span data-i18n="stopPermanentLabel">硬性冲突自动停止该课程</span>

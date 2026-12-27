@@ -426,6 +426,46 @@ body {
   font-family: var(--font-mono);
 }
 
+.stepper {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.stepper-btn {
+  width: 34px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-item);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.stepper-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-item-hover);
+}
+
+.stepper-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.stepper-input {
+  text-align: center;
+  min-width: 0;
+  padding: 0 8px;
+}
+
 textarea.input {
   height: auto;
   min-height: 126px;
@@ -470,6 +510,29 @@ textarea.input {
   cursor: pointer;
 }
 
+.schedule-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-item);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.schedule-bar.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.schedule-toggle {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .schedule-box {
   display: inline-flex;
   align-items: center;
@@ -480,6 +543,11 @@ textarea.input {
   width: 196px;
   height: 32px;
   font-size: 12px;
+}
+
+.schedule-box .input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .countdown-pill {
