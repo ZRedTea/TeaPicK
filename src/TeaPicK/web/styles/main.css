@@ -103,7 +103,7 @@ body {
 }
 
 .pill-indicator.animated {
-  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), width 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 0.38s cubic-bezier(0.34, 1.38, 0.64, 1), width 0.38s cubic-bezier(0.34, 1.38, 0.64, 1);
 }
 
 .nav-btn {
@@ -269,11 +269,11 @@ body {
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-item);
   overflow: hidden;
-  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  transition: transform 0.28s var(--ease-jelly), border-color 0.16s ease, background 0.16s ease;
 }
 
 .course-card:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px) scale(1.01);
   border-color: var(--border-strong);
   background: var(--surface-item-hover);
 }
@@ -446,7 +446,12 @@ body {
   font-family: inherit;
   font-size: 13px;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.18s ease, box-shadow 0.28s var(--ease-jelly), transform 0.24s var(--ease-jelly);
+}
+
+.select:active {
+  transform: scale(0.985);
+  transition-duration: 0.08s;
 }
 
 .input.mono {
@@ -474,12 +479,18 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  transition: transform 0.28s var(--ease-jelly), background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .stepper-btn:hover:not(:disabled) {
+  transform: scale(1.05);
   border-color: var(--border-strong);
   background: var(--surface-item-hover);
+}
+
+.stepper-btn:active:not(:disabled) {
+  transform: scale(0.92, 0.88);
+  transition-duration: 0.08s;
 }
 
 .stepper-btn:disabled {
@@ -531,10 +542,55 @@ textarea.input {
 }
 
 .toggle input[type="checkbox"] {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-input);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease, transform 0.28s var(--ease-jelly);
+}
+
+.toggle input[type="checkbox"]::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) scale(0);
+  transform-origin: center;
+  margin-top: -2px;
+  transition: transform 0.28s var(--ease-jelly);
+}
+
+.toggle input[type="checkbox"]:checked {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  box-shadow: 0 3px 10px -2px rgba(14, 165, 233, 0.45);
+}
+
+.toggle input[type="checkbox"]:checked::after {
+  transform: rotate(-45deg) scale(1);
+}
+
+.toggle:hover input[type="checkbox"]:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.toggle:active input[type="checkbox"]:not(:disabled) {
+  transform: scale(0.84, 0.8);
+  transition-duration: 0.08s;
+}
+
+.toggle input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .schedule-bar {
@@ -617,13 +673,18 @@ textarea.input {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  transition: transform 0.28s var(--ease-jelly), background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-1px) scale(1.02);
   border-color: var(--border-strong);
   background: var(--surface-item-hover);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.94, 0.9);
+  transition-duration: 0.08s;
 }
 
 .btn:disabled {
@@ -711,10 +772,17 @@ textarea.input {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
   cursor: pointer;
+  transition: transform 0.28s var(--ease-jelly), color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
 .filter-btn:hover {
   color: var(--text-primary);
+  transform: scale(1.04);
+}
+
+.filter-btn:active {
+  transform: scale(0.92, 0.88);
+  transition-duration: 0.08s;
 }
 
 .filter-btn.active {
@@ -831,7 +899,17 @@ textarea.input {
   cursor: pointer;
   color: var(--text-primary);
   font-family: inherit;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.28s var(--ease-jelly), border-color 0.18s ease, box-shadow 0.22s ease, background 0.18s ease;
+}
+
+.choice-card:hover {
+  transform: translateY(-2px) scale(1.015);
+  border-color: var(--border-strong);
+}
+
+.choice-card:active {
+  transform: scale(0.97, 0.955);
+  transition-duration: 0.08s;
 }
 
 .choice-card.active {
@@ -967,6 +1045,10 @@ textarea.input {
 
 .modal-backdrop.open {
   display: flex;
+}
+
+.modal-backdrop.open .modal {
+  animation: jelly-modal-in 0.36s var(--ease-jelly);
 }
 
 .modal {
@@ -1106,11 +1188,58 @@ textarea.input {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
+  animation: jelly-toast-in 0.36s var(--ease-jelly);
 }
 
 .toast.error {
   border-color: rgba(239, 68, 68, 0.45);
   color: #dc2626;
+}
+
+@keyframes jelly-pop {
+  0% { transform: scale(1, 1); }
+  28% { transform: scale(0.92, 0.88); }
+  58% { transform: scale(1.06, 0.96); }
+  80% { transform: scale(0.985, 1.02); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes jelly-check {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(0.76, 1.18); }
+  60% { transform: scale(1.18, 0.86); }
+  82% { transform: scale(0.95, 1.05); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes jelly-card-pop {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(0.975, 0.96); }
+  62% { transform: scale(1.02, 0.99); }
+  84% { transform: scale(0.996, 1.005); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes jelly-modal-in {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes jelly-toast-in {
+  0% { opacity: 0; transform: translateY(12px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.jelly-bounce {
+  animation: jelly-pop 0.42s ease;
+}
+
+.jelly-check-bounce {
+  animation: jelly-check 0.44s ease;
+}
+
+.jelly-card-bounce {
+  animation: jelly-card-pop 0.42s ease;
 }
 
 @keyframes pulse {
