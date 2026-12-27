@@ -2,6 +2,7 @@ import importlib.metadata as metadata
 import os
 import tempfile
 import time
+import tomllib
 import unittest
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -104,7 +105,11 @@ class TestLogRotationAndRetentionP3(unittest.TestCase):
 
 class TestPackagingP3(unittest.TestCase):
     def test_package_version_and_console_script_entry_point(self):
-        self.assertEqual(TeaPicK.__version__, "1.0.0")
+        pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+        self.assertEqual(TeaPicK.__version__, pyproject["project"]["version"])
+        self.assertEqual(TeaPicK.__version__, "1.1.0")
+        self.assertEqual(TeaPicK.__codename__, "Ceylon")
         eps = [e for e in metadata.entry_points(group="console_scripts") if e.name == "teapick"]
         self.assertEqual(len(eps), 1)
         self.assertEqual(eps[0].value, "TeaPicK.application:main")
