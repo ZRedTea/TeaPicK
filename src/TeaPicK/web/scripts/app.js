@@ -96,37 +96,22 @@ function switchThemeAnimated(theme, orbEl) {
   const rect = orbEl?.getBoundingClientRect();
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
   const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+  const r0 = rect ? rect.width / 2 : 11;
   const endRadius = Math.hypot(
     Math.max(x, window.innerWidth - x),
     Math.max(y, window.innerHeight - y)
   );
 
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-    applyTheme(next);
-    return;
-  }
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--vt-x", `${x}px`);
+  rootStyle.setProperty("--vt-y", `${y}px`);
+  rootStyle.setProperty("--vt-r0", `${r0}px`);
+  rootStyle.setProperty("--vt-r", `${endRadius}px`);
 
   if (typeof document.startViewTransition === "function") {
-    const transition = document.startViewTransition(() => {
+    document.startViewTransition(() => {
       applyTheme(next);
     });
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 520,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          }
-        );
-      })
-      .catch(() => {});
     return;
   }
 
@@ -134,22 +119,22 @@ function switchThemeAnimated(theme, orbEl) {
   overlay.className = "theme-ripple-fallback";
   overlay.style.background =
     next === "dark"
-      ? "radial-gradient(circle at 20% 20%, #10243d 0%, #091322 100%)"
-      : "radial-gradient(circle at 20% 20%, #e0f2fe 0%, #eef6fc 100%)";
+      ? "linear-gradient(160deg, #0b1524 0%, #0f1c2e 55%, #0c1728 100%)"
+      : "linear-gradient(160deg, #eef7fd 0%, #e4f2fc 52%, #edf6fc 100%)";
   document.body.appendChild(overlay);
   const anim = overlay.animate(
     {
       clipPath: [
-        `circle(0px at ${x}px ${y}px)`,
+        `circle(${r0}px at ${x}px ${y}px)`,
         `circle(${endRadius}px at ${x}px ${y}px)`,
       ],
     },
-    { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    { duration: 750, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }
   );
-  setTimeout(() => applyTheme(next), 180);
+  setTimeout(() => applyTheme(next), 320);
   anim.onfinish = () => {
     overlay
-      .animate({ opacity: [1, 0] }, { duration: 160, easing: "ease-out" })
+      .animate({ opacity: [1, 0] }, { duration: 180, easing: "ease-out" })
       .onfinish = () => overlay.remove();
   };
 }
