@@ -5,8 +5,7 @@
 <img src="https://img.shields.io/badge/Python-3.12+-blue" />
 <img src="https://img.shields.io/badge/Platform-Windows-yellow" />
 <img src="https://img.shields.io/badge/License-MITNC--1.0-red" />
-<img src="https://img.shields.io/badge/Version-1.1.0-purple" />
-<img src="https://img.shields.io/badge/Codename-Ceylon-0ea5e9" />
+<img src="https://img.shields.io/badge/Version-1.1.0%20Ceylon-purple" />
 
 </div>
 
