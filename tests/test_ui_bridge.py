@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.1.5")
+        self.assertEqual(state["data"]["about"]["version"], "2.2.0")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")
@@ -190,6 +190,75 @@ class TestBridgeApi(unittest.TestCase):
             application.main(["--cli"])
             mock_run.assert_called_once()
             mock_gui.assert_not_called()
+
+    def test_preload_emits_task_progress_and_dismiss(self):
+        self.controller.start_preload()
+        deadline = threading.Event()
+        for _ in range(50):
+            with self.controller._lock:
+                tp = self.controller._task_progress
+            if tp and tp.get("status") in ("done", "error"):
+                break
+            deadline.wait(0.05)
+
+        state = self.api.get_initial_state()
+        tp = state["data"]["taskProgress"]
+        self.assertIsNotNone(tp)
+        self.assertEqual(tp["taskId"], "preload")
+        self.assertEqual(tp["status"], "done")
+        self.assertEqual(tp["percent"], 100)
+
+        calls = [c.args[0] for c in self.fake_window.evaluate_js.call_args_list]
+        self.assertTrue(any("teapick:task_progress" in c and "核心模块预加载完成" in c for c in calls))
+
+        dismiss = self.api.dismiss_task_progress()
+        self.assertTrue(dismiss["ok"])
+        self.assertIsNone(self.api.get_initial_state()["data"]["taskProgress"])
+
+    def test_startup_progress_non_tty_lifecycle(self):
+        import io
+        from TeaPicK.ui.startup_progress import StartupProgress
+
+        buf = io.StringIO()
+        prog = StartupProgress(stream=buf, enabled=True)
+        prog.update(20, "检查配置")
+        prog.update(60, "启动窗口")
+        prog.finish("已就绪")
+        prog.finish("重复调用应忽略")
+
+        out = buf.getvalue()
+        self.assertIn("[TeaPicK  20%] 检查配置", out)
+        self.assertIn("[TeaPicK  60%] 启动窗口", out)
+        self.assertIn("[TeaPicK 100%] 已就绪", out)
+        self.assertNotIn("重复调用应忽略", out)
+
+        buf2 = io.StringIO()
+        prog2 = StartupProgress(stream=buf2, enabled=True)
+        prog2.fail("缺少运行时")
+        self.assertIn("[TeaPicK ERR] 缺少运行时", buf2.getvalue())
+
+    def test_login_handler_driver_fallback_reports_progress(self):
+        from selenium.common.exceptions import SessionNotCreatedException
+        from TeaPicK.handlers.LoginHandler import LoginHandler
+
+        events = []
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=MagicMock()):
+            handler = LoginHandler(
+                "https://jwxt.example.edu/eams/loginExt.action",
+                "chrome",
+                progress_callback=lambda pct, label, status="running", detail="": events.append((pct, label, status)),
+            )
+
+        fake_driver = MagicMock()
+        fake_driver_cls = MagicMock(side_effect=[SessionNotCreatedException("150 != 159"), fake_driver])
+        with patch.object(handler, "_find_local_driver", return_value="C:/old/chromedriver.exe"):
+            result = handler._create_driver(
+                "Chrome", "chromedriver.exe", MagicMock(), fake_driver_cls, MagicMock(), MagicMock()
+            )
+        self.assertIs(result, fake_driver)
+        self.assertTrue(any(st == "running" for _, _, st in events))
+        self.assertEqual(events[-1][0], 100)
+        self.assertEqual(events[-1][2], "done")
 
 
 if __name__ == "__main__":

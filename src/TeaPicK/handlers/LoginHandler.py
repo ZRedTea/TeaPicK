@@ -29,7 +29,7 @@ from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.utils.PathUtil import PathUtil
 
 class LoginHandler:
-    def __init__(self, login_url, browser_type="chrome"):
+    def __init__(self, login_url, browser_type="chrome", progress_callback=None):
         self.logger = LogManager("登录处理")
         self.login_url = login_url
         self.browser_type = browser_type.lower()
@@ -37,6 +37,15 @@ class LoginHandler:
         self.session = None
         self.user_data_dir = None
         self.detected_profile_id = None
+        self.progress_callback = progress_callback
+
+    def _notify_progress(self, percent: int | None, label: str, status: str = "running", detail: str = "") -> None:
+        if self.progress_callback is None:
+            return
+        try:
+            self.progress_callback(percent, label, status, detail)
+        except Exception:
+            pass
 
     @staticmethod
     def _find_local_driver(driver_name):
@@ -170,17 +179,31 @@ class LoginHandler:
             self.logger.debug(f"未找到本地 {driver_filename}，准备自动获取匹配版本驱动")
 
         self.logger.info(f"正在自动获取匹配版本的 {browser_name} 驱动...")
+        self._notify_progress(25, f"正在自动获取匹配版本的 {browser_name} 驱动...", "running")
         try:
             driver = driver_cls(options=options)
             self.logger.debug(f"已通过 Selenium Manager 启动 {browser_name} 驱动")
+            self._notify_progress(100, f"{browser_name} 驱动已自动匹配并就绪", "done")
             return driver
         except Exception as sm_err:
             self.logger.warn(f"Selenium Manager 获取 {browser_name} 驱动失败，尝试回退到 webdriver-manager")
             self.logger.debug(f"Selenium Manager 失败详情: {sm_err}")
 
-        installed_path = wdm_manager_cls().install()
-        self.logger.debug(f"webdriver-manager 已下载 {browser_name} 驱动: {installed_path}")
-        return driver_cls(service=service_cls(executable_path=installed_path), options=options)
+        self._notify_progress(60, f"正在通过 webdriver-manager 下载匹配版本 {browser_name} 驱动...", "running")
+        try:
+            installed_path = wdm_manager_cls().install()
+            self.logger.debug(f"webdriver-manager 已下载 {browser_name} 驱动: {installed_path}")
+            driver = driver_cls(service=service_cls(executable_path=installed_path), options=options)
+            self._notify_progress(100, f"{browser_name} 驱动已下载并就绪", "done")
+            return driver
+        except Exception as wdm_err:
+            self._notify_progress(
+                100,
+                f"{browser_name} 驱动获取失败",
+                "error",
+                self._summarize_webdriver_error(wdm_err),
+            )
+            raise
 
     def _setup_chrome_driver(self):
         """设置Chrome浏览器驱动"""

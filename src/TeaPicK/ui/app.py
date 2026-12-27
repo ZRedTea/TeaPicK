@@ -6,21 +6,26 @@ import sys
 from TeaPicK import __codename__, __version__
 from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.ui.bridge import BridgeApi, TeaPicKController
+from TeaPicK.ui.startup_progress import StartupProgress
 from TeaPicK.ui.webview_bootstrap import ensure_webview2_runtime
 from TeaPicK.utils.PathUtil import PathUtil
 
 
-def run_gui() -> int:
+def run_gui(progress: StartupProgress | None = None) -> int:
     """启动 TeaPicK PyWebView 桌面控制台。返回 2 表示缺少 WebView2 运行时。"""
     logger = LogManager("桌面启动")
+    prog = progress if progress is not None else StartupProgress(enabled=True)
 
+    prog.update(35, "正在检测 WebView2 运行时...")
     if not ensure_webview2_runtime(interactive=True):
+        prog.fail("未检测到可用的 WebView2 运行时")
         logger.warn("未检测到可用的 WebView2 Runtime，已放弃启动图形界面")
         return 2
 
     web_dir = PathUtil.get_web_dir()
     index_path = web_dir / "index.html"
     if not index_path.is_file():
+        prog.fail(f"未找到前端入口文件：{index_path}")
         logger.error(f"未找到前端入口文件：{index_path}")
         return 1
 
@@ -34,10 +39,13 @@ def run_gui() -> int:
         except Exception:
             pass
 
-    import webview
-
+    prog.update(55, "正在初始化桌面控制器与桥接接口...")
     controller = TeaPicKController(subscribe_logs=True)
     api = BridgeApi(controller)
+
+    prog.update(75, "正在启动 .NET / WebView2 图形窗口...")
+    import webview
+
     window = webview.create_window(
         title=f"TeaPicK {__version__} ({__codename__})",
         url=str(index_path),
@@ -49,13 +57,29 @@ def run_gui() -> int:
     )
     controller.attach_window(window)
 
+    def _on_loaded():
+        prog.finish("桌面控制台已就绪，正在后台预加载核心模块")
+        controller.start_preload()
+
     def _on_closing():
         controller.shutdown()
 
+    window.events.loaded += _on_loaded
     window.events.closing += _on_closing
+
+    webview_cache_dir = PathUtil.get_cache_dir() / "webview2"
+    webview_cache_dir.mkdir(parents=True, exist_ok=True)
+
     logger.info(f"正在启动 TeaPicK {__version__} ({__codename__}) 图形界面")
     try:
-        webview.start(http_server=True, debug=False, icon=icon_arg)
+        webview.start(
+            http_server=True,
+            debug=False,
+            icon=icon_arg,
+            private_mode=False,
+            storage_path=str(webview_cache_dir),
+        )
+        prog.finish("桌面控制台已关闭")
         return 0
     finally:
         controller.shutdown()

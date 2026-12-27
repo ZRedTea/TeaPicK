@@ -545,6 +545,33 @@ function triggerJelly(el, className = "jelly-bounce") {
   el.addEventListener("animationend", () => el.classList.remove(className), { once: true });
 }
 
+function renderTaskBanner(payload) {
+  const banner = $("taskBanner");
+  if (!payload) {
+    banner.hidden = true;
+    return;
+  }
+  const status = payload.status || "running";
+  banner.hidden = false;
+  banner.dataset.status = status;
+
+  $("taskBannerLabel").textContent = payload.label || "";
+  $("taskBannerDetail").textContent = payload.detail || "";
+  $("taskBannerSpinner").hidden = status !== "running";
+  $("taskBannerDone").hidden = status !== "done";
+
+  const fill = $("taskBannerFill");
+  if (payload.percent == null) {
+    $("taskBannerPct").textContent = "...";
+    fill.classList.add("indeterminate");
+  } else {
+    const pct = Math.max(0, Math.min(100, Number(payload.percent) || 0));
+    $("taskBannerPct").textContent = `${Math.round(pct)}%`;
+    fill.classList.remove("indeterminate");
+    fill.style.width = `${pct}%`;
+  }
+}
+
 function bindEvents() {
   document.addEventListener("change", (e) => {
     if (e.target.matches('.toggle input[type="checkbox"]')) {
@@ -736,7 +763,16 @@ function bindEvents() {
     toast("OK");
   });
 
+  $("taskBannerCloseBtn").addEventListener("click", async () => {
+    $("taskBanner").hidden = true;
+    await callApi("dismiss_task_progress");
+  });
+
   // Backend push events
+  onEvent("teapick:task_progress", (payload) => {
+    renderTaskBanner(payload);
+  });
+
   onEvent("teapick:log", (entry) => {
     state.logs.push(entry);
     if (state.logs.length > 400) state.logs.shift();
@@ -832,6 +868,9 @@ async function init() {
   requestAnimationFrame(() => syncNavIndicator(false));
 
   renderAbout();
+  if (d.taskProgress) {
+    renderTaskBanner(d.taskProgress);
+  }
   renderSessionPill();
   renderCourses();
   renderControls();

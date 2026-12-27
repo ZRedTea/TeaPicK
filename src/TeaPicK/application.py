@@ -7,9 +7,6 @@ if __package__ in (None, ""):
         sys.path.insert(0, _src_root)
 
 from TeaPicK.managers.LogManager import LogManager
-from TeaPicK.modules.CourseModule import CourseModule
-from TeaPicK.modules.LoginModule import LoginModule
-from TeaPicK.modules.SelectModule import SelectModule
 from TeaPicK.utils.ConfigUtil import ConfigUtil
 
 
@@ -33,6 +30,10 @@ def _prompt_interval(logger, min_interval: float = 0.5, default_interval: float 
 
 
 def run():
+    from TeaPicK.modules.CourseModule import CourseModule
+    from TeaPicK.modules.LoginModule import LoginModule
+    from TeaPicK.modules.SelectModule import SelectModule
+
     logger = LogManager("中央控件")
 
     try:
@@ -76,15 +77,22 @@ def run():
 def main(argv: list[str] | None = None) -> None:
     """TeaPicK 主入口：默认启动图形控制台，传入 --cli 使用命令行模式。"""
     args = sys.argv[1:] if argv is None else list(argv)
-    ConfigUtil.check_and_create_default_configs()
     if "--cli" in args:
+        ConfigUtil.check_and_create_default_configs()
         run()
         return
 
+    from TeaPicK.ui.startup_progress import StartupProgress
+
+    progress = StartupProgress(enabled=True)
+    progress.update(15, "正在检查与迁移配置文件...")
+    ConfigUtil.check_and_create_default_configs()
+
     from TeaPicK.ui.app import run_gui
 
-    code = run_gui()
+    code = run_gui(progress=progress)
     if code == 2:
+        progress.fail("WebView2 不可用，已切换命令行模式")
         logger = LogManager("中央控件")
         logger.warn("已自动回退到命令行模式")
         run()

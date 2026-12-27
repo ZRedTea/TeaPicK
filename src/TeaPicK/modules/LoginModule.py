@@ -10,13 +10,13 @@ class LoginModule:
     [模块类]
     实现模拟登录的模块类
     """
-    def __init__(self, browser_type):
+    def __init__(self, browser_type, progress_callback=None):
         self.logger = LogManager("登录模块")
         self.session = None
         self.url = ConfigUtil.get_website_config(require_profile=False)["loginurl"]
         self.logger.debug(f"初始化登录模块: browser={browser_type}, login_url={self.url}")
 
-        self.loginHandler = LoginHandler(self.url, browser_type)
+        self.loginHandler = LoginHandler(self.url, browser_type, progress_callback=progress_callback)
 
     @property
     def detected_profile_id(self) -> str | None:

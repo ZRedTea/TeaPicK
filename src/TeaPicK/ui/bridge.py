@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -13,12 +14,8 @@ from TeaPicK import __codename__, __version__
 from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.models.CourseModel import CourseModel
 from TeaPicK.models.SelectionTypes import SelectionStatus
-from TeaPicK.modules.CourseModule import CourseModule
-from TeaPicK.modules.LoginModule import LoginModule
-from TeaPicK.modules.SelectModule import SelectModule
 from TeaPicK.ui.webview_bootstrap import get_webview2_status
 from TeaPicK.utils.ConfigUtil import ConfigUtil
-from TeaPicK.utils.CourseIdUtil import CourseIdUtil
 from TeaPicK.utils.PathUtil import PathUtil
 
 
@@ -44,9 +41,17 @@ class TeaPicKController:
         self._logger = LogManager("桌面控制台")
         self._window = None
         self._session = None
-        self._login_module: LoginModule | None = None
+        self._login_module = None
         self._detected_profile_id: str | None = None
         self._session_valid: bool | None = None
+
+        self._login_module_cls = None
+        self._course_module_cls = None
+        self._select_module_cls = None
+        self._course_id_util_cls = None
+        self._preload_started = False
+        self._preload_done = False
+        self._task_progress: dict | None = None
 
         self._courses: list[CourseModel] = []
         self._course_states: dict[str, dict[str, str]] = {}
@@ -107,7 +112,90 @@ class TeaPicKController:
             self._recent_logs.append(event)
         self._emit("teapick:log", event)
 
-    def _emit(self, event_name: str, payload: dict) -> None:
+    def _import_login_module(self):
+        if self._login_module_cls is None:
+            from TeaPicK.modules.LoginModule import LoginModule
+            self._login_module_cls = LoginModule
+        return self._login_module_cls
+
+    def _import_course_module(self):
+        if self._course_module_cls is None:
+            from TeaPicK.modules.CourseModule import CourseModule
+            self._course_module_cls = CourseModule
+        return self._course_module_cls
+
+    def _import_select_module(self):
+        if self._select_module_cls is None:
+            from TeaPicK.modules.SelectModule import SelectModule
+            self._select_module_cls = SelectModule
+        return self._select_module_cls
+
+    def _import_course_id_util(self):
+        if self._course_id_util_cls is None:
+            from TeaPicK.utils.CourseIdUtil import CourseIdUtil
+            self._course_id_util_cls = CourseIdUtil
+        return self._course_id_util_cls
+
+    def _report_task_progress(
+        self,
+        task_id: str,
+        label: str,
+        percent: int | None,
+        status: str = "running",
+        detail: str = "",
+    ) -> dict:
+        payload = {
+            "taskId": task_id,
+            "label": label,
+            "percent": None if percent is None else max(0, min(100, int(percent))),
+            "status": status,
+            "detail": detail,
+        }
+        with self._lock:
+            self._task_progress = payload
+        self._emit("teapick:task_progress", payload)
+        return payload
+
+    def dismiss_task_progress(self) -> dict:
+        with self._lock:
+            self._task_progress = None
+        self._emit("teapick:task_progress", None)
+        return {"ok": True}
+
+    def start_preload(self) -> dict:
+        with self._lock:
+            if self._preload_started:
+                return {"ok": True, "alreadyStarted": True}
+            self._preload_started = True
+
+        def _worker():
+            t0 = time.perf_counter()
+            try:
+                self._report_task_progress("preload", "正在预加载网络与选课模块...", 15, "running")
+                self._import_course_module()
+                self._import_select_module()
+                self._import_course_id_util()
+
+                self._report_task_progress("preload", "正在预加载浏览器登录模块...", 55, "running")
+                self._import_login_module()
+
+                self._report_task_progress("preload", "正在预热本地课程池缓存...", 85, "running")
+                self._ensure_course_pool_loaded()
+
+                elapsed = time.perf_counter() - t0
+                with self._lock:
+                    self._preload_done = True
+                self._report_task_progress("preload", "核心模块预加载完成", 100, "done", f"{elapsed:.2f}s")
+            except Exception as error:
+                short_err = _short_error(error)
+                self._logger.warn(f"后台预加载异常: {short_err}")
+                self._logger.debug(f"详细异常: {error}")
+                self._report_task_progress("preload", f"模块预加载异常：{short_err}", 100, "error")
+
+        threading.Thread(target=_worker, daemon=True, name="TeaPicK-Preload").start()
+        return {"ok": True}
+
+    def _emit(self, event_name: str, payload: dict | None) -> None:
         with self._lock:
             window = self._window
         if window is None:
@@ -195,6 +283,7 @@ class TeaPicKController:
             return []
 
         try:
+            CourseIdUtil = self._import_course_id_util()
             pool = CourseIdUtil.parse_course_pool(raw)
         except Exception as error:
             self._logger.warn(f"解析课程池缓存失败: {error}")
@@ -237,6 +326,7 @@ class TeaPicKController:
                 "scheduledAt": self._scheduled_at,
                 "summary": dict(self._last_summary),
                 "recentLogs": list(self._recent_logs),
+                "taskProgress": dict(self._task_progress) if self._task_progress else None,
                 "about": self.get_about_info(),
             }
         return {"ok": True, "data": data}
@@ -358,7 +448,13 @@ class TeaPicKController:
 
         def _worker():
             try:
-                module = LoginModule(str(browser_type or "chrome").lower())
+                LoginModule = self._import_login_module()
+                module = LoginModule(
+                    str(browser_type or "chrome").lower(),
+                    progress_callback=lambda pct, label, status="running", detail="": self._report_task_progress(
+                        "driver_download", label, pct, status, detail
+                    ),
+                )
                 with self._lock:
                     self._login_module = module
                 session = module.login(
@@ -406,6 +502,7 @@ class TeaPicKController:
             return {"ok": True, "loggedIn": False, "valid": False}
         if module is None:
             try:
+                LoginModule = self._import_login_module()
                 module = LoginModule("chrome")
             except Exception as error:
                 return {"ok": False, "error": str(error)}
@@ -440,15 +537,19 @@ class TeaPicKController:
             self._fetching_courses = True
 
         self._emit("teapick:course_progress", {"running": True, "message": "正在下载课程数据..."})
+        self._report_task_progress("course_fetch", "正在下载课程数据...", 15, "running")
 
         def _worker():
             try:
+                CourseModule = self._import_course_module()
+                CourseIdUtil = self._import_course_id_util()
                 module = CourseModule(session)
-                updated = module.getCourseList(
-                    progress_callback=lambda msg: self._emit(
-                        "teapick:course_progress", {"running": True, "message": msg}
-                    )
-                )
+                def _on_progress(msg: str):
+                    self._emit("teapick:course_progress", {"running": True, "message": msg})
+                    if "匹配" in msg:
+                        self._report_task_progress("course_fetch", msg, 65, "running")
+
+                updated = module.getCourseList(progress_callback=_on_progress)
                 cache_path = PathUtil.get_course_data_cache_path()
                 raw = cache_path.read_text(encoding="utf-8") if cache_path.is_file() else None
                 pool = CourseIdUtil.parse_course_pool(raw) if raw else []
@@ -468,6 +569,7 @@ class TeaPicKController:
                     {"courses": serialized, "poolSize": len(pool)},
                 )
                 self._emit("teapick:course_progress", {"running": False, "message": "课程序号获取完成"})
+                self._report_task_progress("course_fetch", "课程序号获取完成", 100, "done", f"课程池 {len(pool)} 条")
             except Exception as error:
                 with self._lock:
                     self._fetching_courses = False
@@ -478,6 +580,7 @@ class TeaPicKController:
                     "teapick:course_progress",
                     {"running": False, "error": short_err, "message": f"获取失败：{short_err}"},
                 )
+                self._report_task_progress("course_fetch", f"获取课程序号失败：{short_err}", 100, "error")
 
         threading.Thread(target=_worker, daemon=True, name="TeaPicK-Courses").start()
         return {"ok": True}
@@ -486,6 +589,7 @@ class TeaPicKController:
         pool = self._ensure_course_pool_loaded()
         if not pool:
             return {"ok": True, "items": [], "poolLoaded": False}
+        CourseIdUtil = self._import_course_id_util()
         matched = CourseIdUtil.search_courses(pool, keyword)
         capped = matched[: max(1, int(limit))]
         slim = [
@@ -542,6 +646,7 @@ class TeaPicKController:
 
         def _worker():
             try:
+                SelectModule = self._import_select_module()
                 module = SelectModule(
                     session=session,
                     courseList=courses,
@@ -737,3 +842,9 @@ class BridgeApi:
 
     def get_about_info(self) -> dict:
         return {"ok": True, "data": self._controller.get_about_info()}
+
+    def start_preload(self) -> dict:
+        return self._controller.start_preload()
+
+    def dismiss_task_progress(self) -> dict:
+        return self._controller.dismiss_task_progress()

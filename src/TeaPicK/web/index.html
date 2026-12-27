@@ -10,13 +10,33 @@
 </head>
 <body>
   <div class="app-shell">
+    <div id="taskBanner" class="task-banner" role="status" aria-live="polite" hidden>
+      <div class="task-banner-top">
+        <div class="task-banner-left">
+          <span id="taskBannerSpinner" class="task-spinner" aria-hidden="true"></span>
+          <span id="taskBannerLabel" class="task-banner-label"></span>
+          <span id="taskBannerDetail" class="task-banner-detail"></span>
+        </div>
+        <div class="task-banner-right">
+          <span id="taskBannerPct" class="task-banner-pct">0%</span>
+          <span id="taskBannerDone" class="task-done-mark" aria-label="Done" hidden>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+          </span>
+          <button id="taskBannerCloseBtn" class="task-close-btn" type="button" aria-label="Close" title="关闭">×</button>
+        </div>
+      </div>
+      <div class="task-progress-track">
+        <div id="taskBannerFill" class="task-progress-fill" style="width: 0%;"></div>
+      </div>
+    </div>
+
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <img src="assets/icon.png" alt="TeaPicK" class="brand-icon" />
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">2.1.5 Darjeeling</span>
+        <span id="versionPill" class="version-pill">2.2.0 Darjeeling</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
