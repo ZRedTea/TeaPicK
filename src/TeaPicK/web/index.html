@@ -16,7 +16,7 @@
           <img src="assets/icon.png" alt="TeaPicK" class="brand-icon" />
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">2.1.1 Darjeeling</span>
+        <span id="versionPill" class="version-pill">2.1.2 Darjeeling</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
@@ -140,13 +140,19 @@
           <div class="settings-section">
             <h3 class="settings-title" data-i18n="themeTitle">外观主题</h3>
             <div class="choice-grid">
-              <button id="themeLightBtn" class="choice-card active" type="button">
-                <strong data-i18n="themeLight">浅色 · 清透天蓝</strong>
-                <span data-i18n="themeLightDesc">柔和雾蓝背景与冰白卡片</span>
+              <button id="themeLightBtn" class="choice-card theme-card active" type="button">
+                <div class="choice-text">
+                  <strong data-i18n="themeLight">浅色 · 清透天蓝</strong>
+                  <span data-i18n="themeLightDesc">柔和雾蓝背景与冰白卡片</span>
+                </div>
+                <span id="themeLightOrb" class="theme-orb light" aria-hidden="true"></span>
               </button>
-              <button id="themeDarkBtn" class="choice-card" type="button">
-                <strong data-i18n="themeDark">深色 · 深空暗蓝</strong>
-                <span data-i18n="themeDarkDesc">低眩光夜间护眼模式</span>
+              <button id="themeDarkBtn" class="choice-card theme-card" type="button">
+                <div class="choice-text">
+                  <strong data-i18n="themeDark">深色 · 深空暗蓝</strong>
+                  <span data-i18n="themeDarkDesc">低眩光夜间护眼模式</span>
+                </div>
+                <span id="themeDarkOrb" class="theme-orb dark" aria-hidden="true"></span>
               </button>
             </div>
           </div>

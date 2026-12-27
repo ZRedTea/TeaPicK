@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-blue)](#快速开始)
 [![Platform](https://img.shields.io/badge/Platform-Windows-yellow)](#快速开始)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-red)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.1.1--Darjeeling-purple)](#开发路线)
+[![Version](https://img.shields.io/badge/Version-2.1.2--Darjeeling-purple)](#开发路线)
 
 [快速开始](#快速开始) · [安全准则](#安全准则与免责声明) · [工程规范](PROJECT_SPEC.md) · [前端设计](FRONTEND_SPEC.md) · [许可协议](../LICENSE)
 
@@ -36,7 +36,7 @@
 
 ## 安全准则与免责声明
 
-> 当前版本为 **`2.1.1 Darjeeling`**（全新 PyWebView 浅蓝清透现代风桌面控制台 + `config.toml` / `courses.txt` 极简配置体系）。模拟登录、课程数据解析与 52 项单元测试已验证；真实选课窗口期的 POST 选课流程将在下次选课开放后进一步实机验证。
+> 当前版本为 **`2.1.2 Darjeeling`**（全新 PyWebView 浅蓝清透现代风桌面控制台 + `config.toml` / `courses.txt` 极简配置体系）。模拟登录、课程数据解析与 52 项单元测试已验证；真实选课窗口期的 POST 选课流程将在下次选课开放后进一步实机验证。
 
 1. 本项目仅用于学习研究与个人选课效率辅助，与任何高校教务处或树维（EAMS）教务系统开发商无任何官方关联。
 2. 本项目**不提供**任何绕过身份认证或验证码的功能，也不收集、明文存储或上传账号密码；用户需在弹出的浏览器中亲自完成登录，会话 Cookie 仅保留在本地内存并在日志中自动脱敏。
@@ -98,7 +98,7 @@ TeaPicK/
 │   ├── PROJECT_SPEC.md           # 工程规范、架构设计与版本代号规范
 │   └── FRONTEND_SPEC.md          # PyWebView 桌面控制台前端设计规范
 ├── src/TeaPicK/
-│   ├── __init__.py               # 包版本与茶韵代号（2.1.1 Darjeeling）
+│   ├── __init__.py               # 包版本与茶韵代号（2.1.2 Darjeeling）
 │   ├── application.py            # 双模式入口：默认启动 GUI，--cli 启动命令行
 │   ├── config/
 │   │   ├── config.toml           # 统一主配置（站点接口 + profileId + 日志策略）

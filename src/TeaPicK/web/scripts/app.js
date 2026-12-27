@@ -89,6 +89,71 @@ function applyTheme(theme) {
   $("themeDarkBtn").classList.toggle("active", state.theme === "dark");
 }
 
+function switchThemeAnimated(theme, orbEl) {
+  const next = theme === "dark" ? "dark" : "light";
+  if (state.theme === next) return;
+
+  const rect = orbEl?.getBoundingClientRect();
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+  const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+    applyTheme(next);
+    return;
+  }
+
+  if (typeof document.startViewTransition === "function") {
+    const transition = document.startViewTransition(() => {
+      applyTheme(next);
+    });
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
+    return;
+  }
+
+  const overlay = document.createElement("div");
+  overlay.className = "theme-ripple-fallback";
+  overlay.style.background =
+    next === "dark"
+      ? "radial-gradient(circle at 20% 20%, #10243d 0%, #091322 100%)"
+      : "radial-gradient(circle at 20% 20%, #e0f2fe 0%, #eef6fc 100%)";
+  document.body.appendChild(overlay);
+  const anim = overlay.animate(
+    {
+      clipPath: [
+        `circle(0px at ${x}px ${y}px)`,
+        `circle(${endRadius}px at ${x}px ${y}px)`,
+      ],
+    },
+    { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+  );
+  setTimeout(() => applyTheme(next), 180);
+  anim.onfinish = () => {
+    overlay
+      .animate({ opacity: [1, 0] }, { duration: 160, easing: "ease-out" })
+      .onfinish = () => overlay.remove();
+  };
+}
+
 function applyLang(lang) {
   state.lang = lang === "en" ? "en" : "zh-CN";
   document.documentElement.lang = state.lang;
@@ -491,8 +556,8 @@ function bindEvents() {
   $("navWorkbench").addEventListener("click", () => switchPage("workbench"));
   $("navSettings").addEventListener("click", () => switchPage("settings"));
 
-  $("themeLightBtn").addEventListener("click", () => applyTheme("light"));
-  $("themeDarkBtn").addEventListener("click", () => applyTheme("dark"));
+  $("themeLightBtn").addEventListener("click", () => switchThemeAnimated("light", $("themeLightOrb")));
+  $("themeDarkBtn").addEventListener("click", () => switchThemeAnimated("dark", $("themeDarkOrb")));
   $("langZhBtn").addEventListener("click", () => applyLang("zh-CN"));
   $("langEnBtn").addEventListener("click", () => applyLang("en"));
 
