@@ -4,7 +4,7 @@
 
 <img src="https://img.shields.io/badge/Python-3.12-blue" />
 <img src="https://img.shields.io/badge/Platform-Windows-yellow" />
-<img src="https://img.shields.io/badge/License-MIT-red" />
+<img src="https://img.shields.io/badge/License-MITNC--1.0-red" />
 <img src="https://img.shields.io/badge/Version-1.0.0-purple" />
 
 </div>
