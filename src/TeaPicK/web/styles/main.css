@@ -50,9 +50,17 @@ body {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  background: var(--accent-gradient);
-  color: #fff;
-  box-shadow: var(--accent-shadow);
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.brand-icon {
+  width: 30px;
+  height: 30px;
+  display: block;
+  border-radius: 7px;
+  filter: drop-shadow(0 3px 8px rgba(14, 165, 233, 0.28));
 }
 
 .brand-title {

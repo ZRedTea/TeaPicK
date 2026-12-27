@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import ctypes
+import sys
+
 from TeaPicK import __codename__, __version__
 from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.ui.bridge import BridgeApi, TeaPicKController
@@ -15,10 +18,21 @@ def run_gui() -> int:
         logger.warn("未检测到可用的 WebView2 Runtime，已放弃启动图形界面")
         return 2
 
-    index_path = PathUtil.get_web_dir() / "index.html"
+    web_dir = PathUtil.get_web_dir()
+    index_path = web_dir / "index.html"
     if not index_path.is_file():
         logger.error(f"未找到前端入口文件：{index_path}")
         return 1
+
+    icon_name = "icon.ico" if sys.platform == "win32" else "icon.png"
+    icon_path = web_dir / "assets" / icon_name
+    icon_arg = str(icon_path) if icon_path.is_file() else None
+
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ZRedTea.TeaPicK")
+        except Exception:
+            pass
 
     import webview
 
@@ -41,7 +55,7 @@ def run_gui() -> int:
     window.events.closing += _on_closing
     logger.info(f"正在启动 TeaPicK {__version__} ({__codename__}) 图形界面")
     try:
-        webview.start(http_server=True, debug=False)
+        webview.start(http_server=True, debug=False, icon=icon_arg)
         return 0
     finally:
         controller.shutdown()

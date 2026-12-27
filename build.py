@@ -15,6 +15,7 @@ args = [
     "src/TeaPicK/application.py",  # 主程序入口
     "--name=TeaPicK",              # 可执行文件名
     "--paths=src",                 # 标准 src 包布局搜索路径
+    "--icon=src/TeaPicK/web/assets/icon.ico",  # 可执行文件图标
     "--onefile",                   # 打包成单个文件
     "--console",                   # 开发调试保留控制台；正式 GUI 发布可切换为 --windowed
     # "--windowed",
