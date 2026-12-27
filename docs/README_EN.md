@@ -2,14 +2,17 @@
 
 [简体中文](README.md) | **English**
 
+<br />
+<img src="assets/icon.png" width="110" alt="TeaPicK Icon" />
+
 # TeaPicK
 
 A lightweight, clean, zero-hassle course selection assistant for university EAMS portals
 
 [![Python](https://img.shields.io/badge/Python-3.12+-blue)](#quick-start)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20(CLI)-yellow)](#quick-start)
+[![Platform](https://img.shields.io/badge/Platform-Windows-yellow)](#quick-start)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-red)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.0.0%20Darjeeling-purple)](#roadmap)
+[![Version](https://img.shields.io/badge/Version-2.0.0--Darjeeling-purple)](#roadmap)
 
 [Quick Start](#quick-start) · [Safety & Disclaimer](#safety-guidelines--disclaimer) · [Project Spec](PROJECT_SPEC.md) · [Frontend Spec](FRONTEND_SPEC.md) · [License](../LICENSE)
 
@@ -88,6 +91,8 @@ TeaPicK/
 ├── .github/workflows/
 │   └── test.yml                  # GitHub Actions CI (compileall + unittest)
 ├── docs/
+│   ├── assets/
+│   │   └── icon.png              # Project icon (transparent rounded PNG)
 │   ├── README.md                 # Simplified Chinese README
 │   ├── README_EN.md              # English README (this file)
 │   ├── PROJECT_SPEC.md           # Engineering spec, architecture & versioning policy

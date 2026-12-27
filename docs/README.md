@@ -2,6 +2,9 @@
 
 **简体中文** | [English](README_EN.md)
 
+<br />
+<img src="assets/icon.png" width="110" alt="TeaPicK Icon" />
+
 # TeaPicK 学生便利工具
 
 轻巧、顺手、免折腾的高校教务系统选课助手
@@ -88,6 +91,8 @@ TeaPicK/
 ├── .github/workflows/
 │   └── test.yml                  # GitHub Actions CI（compileall + unittest）
 ├── docs/
+│   ├── assets/
+│   │   └── icon.png              # 项目图标（透明圆角 PNG）
 │   ├── README.md                 # 简体中文项目说明（本文档）
 │   ├── README_EN.md              # 英文项目说明
 │   ├── PROJECT_SPEC.md           # 工程规范、架构设计与版本代号规范
