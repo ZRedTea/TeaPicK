@@ -9,11 +9,11 @@
 
 轻巧、顺手、免折腾的高校教务系统选课助手
 
-[![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](#快速开始)
-[![Platform](https://img.shields.io/badge/Platform-Windows-yellow.svg)](#快速开始)
-[![License](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.1.5-purple.svg)](#开发路线)
-[![Codename](https://img.shields.io/badge/Codename-Darjeeling-0ea5e9.svg)](#开发路线)
+[![Python](https://badgen.net/badge/Python/3.12+/blue)](#快速开始)
+[![Platform](https://badgen.net/badge/Platform/Windows/yellow)](#快速开始)
+[![License](https://badgen.net/badge/License/MITNC-1.0/red)](../LICENSE)
+[![Version](https://badgen.net/badge/Version/2.1.5/purple)](#开发路线)
+[![Codename](https://badgen.net/badge/Codename/Darjeeling/0ea5e9)](#开发路线)
 
 [快速开始](#快速开始) · [安全准则](#安全准则与免责声明) · [工程规范](PROJECT_SPEC.md) · [前端设计](FRONTEND_SPEC.md) · [许可协议](../LICENSE)
 
