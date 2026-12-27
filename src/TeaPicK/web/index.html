@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeaPicK</title>
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 8h1a4 4 0 0 1 0 8h-1" />
+            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+            <path d="M6 2v3M10 2v3M14 2v3" />
+          </svg>
+        </div>
+        <span class="brand-title">TeaPicK</span>
+        <span id="versionPill" class="version-pill">1.1.0 Ceylon</span>
+      </div>
+
+      <nav class="nav-switch" role="tablist">
+        <button id="navWorkbench" class="nav-btn active" type="button" data-i18n="navWorkbench">抢课工作台</button>
+        <button id="navSettings" class="nav-btn" type="button" data-i18n="navSettings">设置</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div id="sessionPill" class="session-pill">
+          <span class="session-dot"></span>
+          <span id="sessionText" data-i18n="sessionLoggedOut">未登录</span>
+        </div>
+        <button id="checkSessionBtn" class="btn btn-sm" type="button" data-i18n="checkSession">探活</button>
+      </div>
+    </header>
+
+    <main class="workspace-stage">
+      <!-- Page 1: Workbench -->
+      <section id="pageWorkbench" class="page active">
+        <div class="main-card">
+          <!-- Left: Course cards -->
+          <aside class="pane">
+            <div class="pane-header">
+              <h2 class="pane-title">
+                <span data-i18n="courseListTitle">课程列表</span>
+                <span id="courseCount" class="count-badge">0</span>
+              </h2>
+              <div class="header-actions">
+                <button id="addCourseBtn" class="btn btn-sm btn-primary" type="button" data-i18n="addBtn">+ 添加</button>
+                <button id="refreshCoursesBtn" class="btn btn-sm" type="button" data-i18n="refreshBtn">刷新</button>
+              </div>
+            </div>
+            <div id="courseList" class="course-list"></div>
+          </aside>
+
+          <!-- Right: Controls (top) + Logs (bottom) -->
+          <div class="right-column">
+            <section class="pane control-pane">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="profileIdInput">profileId</label>
+                  <input id="profileIdInput" class="input mono" type="text" placeholder="2026" />
+                </div>
+                <div class="field">
+                  <label for="intervalInput" data-i18n="intervalLabel">抢课间隔 (秒)</label>
+                  <input id="intervalInput" class="input mono" type="number" min="0.5" max="60" step="0.5" value="0.5" />
+                </div>
+                <div class="field">
+                  <label for="browserSelect" data-i18n="browserLabel">浏览器</label>
+                  <select id="browserSelect" class="select">
+                    <option value="chrome">Chrome</option>
+                    <option value="edge">Edge</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="options-row">
+                <label class="toggle">
+                  <input id="scheduleToggle" type="checkbox" />
+                  <span data-i18n="scheduleLabel">定时开抢</span>
+                </label>
+                <div id="scheduleBox" class="schedule-box" style="display: none;">
+                  <input id="scheduleTimeInput" class="input mono" type="datetime-local" step="1" />
+                  <span id="countdownPill" class="countdown-pill" style="display: none;">--:--:--</span>
+                </div>
+                <label class="toggle">
+                  <input id="stopPermanentToggle" type="checkbox" checked />
+                  <span data-i18n="stopPermanentLabel">硬性冲突自动停止该课程</span>
+                </label>
+                <label class="toggle">
+                  <input id="keepBrowserToggle" type="checkbox" checked />
+                  <span data-i18n="keepBrowserLabel">保持浏览器打开</span>
+                </label>
+              </div>
+
+              <div class="actions-row">
+                <div class="btn-group">
+                  <button id="loginBtn" class="btn" type="button" data-i18n="loginBtn">模拟登录</button>
+                  <button id="fetchIdsBtn" class="btn" type="button" data-i18n="fetchIdsBtn">获取课程序号</button>
+                  <button id="startBtn" class="btn btn-primary" type="button" data-i18n="startBtn">开始抢课</button>
+                  <button id="stopBtn" class="btn btn-danger" type="button" disabled data-i18n="stopBtn">停止</button>
+                </div>
+                <div class="summary-strip">
+                  <span class="summary-chip ok"><span data-i18n="summarySuccess">成功</span>: <strong id="sumSucceeded">0</strong></span>
+                  <span class="summary-chip err"><span data-i18n="summaryFailed">失败</span>: <strong id="sumFailed">0</strong></span>
+                </div>
+              </div>
+            </section>
+
+            <section class="pane log-pane">
+              <div class="pane-header">
+                <h2 class="pane-title" data-i18n="logTitle">实时日志</h2>
+                <div class="header-actions">
+                  <div class="filter-pills">
+                    <button class="filter-btn active" type="button" data-filter="ALL" data-i18n="filterAll">全部</button>
+                    <button class="filter-btn" type="button" data-filter="COMPE" data-i18n="filterSuccess">成功</button>
+                    <button class="filter-btn" type="button" data-filter="WARN" data-i18n="filterWarn">警告</button>
+                    <button class="filter-btn" type="button" data-filter="ERROR" data-i18n="filterError">错误</button>
+                  </div>
+                  <button id="clearLogBtn" class="btn btn-sm" type="button" data-i18n="clearBtn">清空</button>
+                  <button id="openLogsBtn" class="btn btn-sm" type="button" data-i18n="openLogsBtn">日志目录</button>
+                </div>
+              </div>
+              <div id="logConsole" class="log-console"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- Page 2: Settings -->
+      <section id="pageSettings" class="page">
+        <div class="settings-card">
+          <div class="settings-section">
+            <h3 class="settings-title" data-i18n="themeTitle">外观主题</h3>
+            <div class="choice-grid">
+              <button id="themeLightBtn" class="choice-card active" type="button">
+                <strong data-i18n="themeLight">浅色 · 清透天蓝</strong>
+                <span data-i18n="themeLightDesc">柔和雾蓝背景与冰白卡片</span>
+              </button>
+              <button id="themeDarkBtn" class="choice-card" type="button">
+                <strong data-i18n="themeDark">深色 · 深空暗蓝</strong>
+                <span data-i18n="themeDarkDesc">低眩光夜间护眼模式</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="settings-title" data-i18n="langTitle">界面语言</h3>
+            <div class="choice-grid">
+              <button id="langZhBtn" class="choice-card active" type="button">
+                <strong>简体中文</strong>
+                <span>Chinese (Simplified)</span>
+              </button>
+              <button id="langEnBtn" class="choice-card" type="button">
+                <strong>English</strong>
+                <span>英语界面</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section span-2">
+            <h3 class="settings-title" data-i18n="siteTitle">教务站点接口配置</h3>
+            <div class="form-grid" style="grid-template-columns: 1fr;">
+              <div class="field">
+                <label for="cfgLoginUrl">loginURL</label>
+                <input id="cfgLoginUrl" class="input mono" type="text" />
+              </div>
+              <div class="field">
+                <label for="cfgDataUrl">courseDataURL</label>
+                <input id="cfgDataUrl" class="input mono" type="text" />
+              </div>
+              <div class="field">
+                <label for="cfgSelectUrl">courseSelectURL</label>
+                <input id="cfgSelectUrl" class="input mono" type="text" />
+              </div>
+            </div>
+            <div class="header-actions" style="justify-content: flex-end;">
+              <button id="closeBrowserBtn" class="btn" type="button" data-i18n="closeBrowserBtn">关闭登录浏览器</button>
+              <button id="saveSiteBtn" class="btn btn-primary" type="button" data-i18n="saveSiteBtn">保存站点配置</button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="settings-title" data-i18n="dirsTitle">运行时目录</h3>
+            <div id="dirsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="settings-title" data-i18n="aboutTitle">关于 TeaPicK</h3>
+            <dl class="about-kv">
+              <dt data-i18n="aboutVersion">软件版本</dt>
+              <dd id="aboutVersion">-</dd>
+              <dt data-i18n="aboutCodename">版本代号</dt>
+              <dd id="aboutCodename">-</dd>
+              <dt data-i18n="aboutLicense">许可协议</dt>
+              <dd id="aboutLicense">MITNC-1.0</dd>
+              <dt>Python</dt>
+              <dd id="aboutPython">-</dd>
+              <dt>WebView2</dt>
+              <dd id="aboutWebView2">-</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit / Search Course Modal -->
+  <div id="courseModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle" class="pane-title" data-i18n="modalAddTitle">添加课程</h3>
+        <button id="modalCloseBtn" class="btn btn-sm" type="button" data-i18n="closeBtn">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="modalCourseName" data-i18n="courseNameLabel">课程名称</label>
+            <input id="modalCourseName" class="input" type="text" placeholder="信息检索" />
+          </div>
+          <div class="field">
+            <label for="modalCourseNo" data-i18n="courseNoLabel">课程编号 (长)</label>
+            <input id="modalCourseNo" class="input mono" type="text" placeholder="26271.28120030-1.08" />
+          </div>
+        </div>
+        <div class="form-grid" style="grid-template-columns: 1fr auto; align-items: end;">
+          <div class="field">
+            <label for="modalGroupId" data-i18n="groupIdLabel">分组 ID (可选)</label>
+            <input id="modalGroupId" class="input mono" type="text" placeholder="留空表示不分组" />
+          </div>
+          <button id="modalSaveBtn" class="btn btn-primary" type="button" data-i18n="saveBtn">保存课程</button>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border-subtle); width: 100%; margin: 2px 0;" />
+
+        <div class="field">
+          <label for="poolSearchInput" data-i18n="poolSearchLabel">从课程池检索（支持课名 / 课号 / 教师）</label>
+          <div style="display: flex; gap: 8px;">
+            <input id="poolSearchInput" class="input" type="text" placeholder="输入关键词搜索..." />
+            <button id="poolSearchBtn" class="btn" type="button" data-i18n="searchBtn">搜索</button>
+          </div>
+        </div>
+        <div id="poolResults" class="pool-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="scripts/app.js"></script>
+</body>
+</html>
