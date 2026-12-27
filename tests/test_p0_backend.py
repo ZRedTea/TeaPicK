@@ -16,6 +16,7 @@ from selenium.common.exceptions import (
     SessionNotCreatedException,
     TimeoutException,
     UnexpectedAlertPresentException,
+    WebDriverException,
 )
 
 from TeaPicK.handlers.LoginHandler import LoginHandler
@@ -375,6 +376,38 @@ class TestLoginP0(unittest.TestCase):
         handler.driver = driver
 
         self.assertTrue(handler.wait_for_login(timeout=5))
+
+    def test_wait_for_course_selection_page_summarizes_webdriver_stacktrace(self):
+        mock_logger = _make_mock_logger()
+        with patch("TeaPicK.handlers.LoginHandler.LogManager", return_value=mock_logger):
+            handler = LoginHandler("https://jwxt.example.edu/eams/loginExt.action", "chrome")
+
+        raw_msg = (
+            "invalid session id: session deleted as the browser has closed the connection\n"
+            "from disconnected: not connected to DevTools\n"
+            "(Session info: chrome=159.0.8154.113); For documentation on this error, please visit: "
+            "https://www.selenium.dev/documentation/webdriver/troubleshooting/errors#invalidsessionidexception\n"
+            "Stacktrace:\n"
+            "Symbols not available. Dumping unresolved backtrace:\n"
+            "    (No symbol) [0x7ff6e961e485]"
+        )
+        driver = MagicMock()
+        type(driver).window_handles = property(lambda self: (_ for _ in ()).throw(WebDriverException(raw_msg)))
+        handler.driver = driver
+
+        with self.assertRaises(RuntimeError) as ctx:
+            handler.wait_for_course_selection_page(timeout=1)
+
+        err_text = str(ctx.exception)
+        self.assertIn("浏览器窗口已关闭", err_text)
+        self.assertNotIn("Stacktrace", err_text)
+
+        error_logs = [call.args[0] for call in mock_logger.error.call_args_list]
+        debug_logs = [call.args[0] for call in mock_logger.debug.call_args_list]
+        self.assertEqual(len(error_logs), 1)
+        self.assertIn("浏览器窗口已关闭", error_logs[0])
+        self.assertNotIn("Stacktrace", error_logs[0])
+        self.assertTrue(any("Stacktrace" in msg for msg in debug_logs))
 
 
 class TestLogManagerP0(unittest.TestCase):

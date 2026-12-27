@@ -90,6 +90,33 @@ class LoginHandler:
         return f"{text[:4]}...{text[-4:]}({len(text)})"
 
     @staticmethod
+    def _summarize_webdriver_error(error: Exception) -> str:
+        """提取单行简明异常摘要，完整 Stacktrace 仅写入 DEBUG 日志。"""
+        raw = getattr(error, "msg", None) or str(error)
+        raw_lower = raw.lower()
+        closed_markers = (
+            "invalid session id",
+            "browser has closed",
+            "target window already closed",
+            "no such window",
+            "not connected to devtools",
+            "window was already closed",
+        )
+        if any(marker in raw_lower for marker in closed_markers):
+            return "浏览器窗口已关闭"
+
+        cleaned = raw
+        for sep in ("Stacktrace:", "; For documentation on this error"):
+            if sep in cleaned:
+                cleaned = cleaned.split(sep, 1)[0]
+        first_line = next((line.strip() for line in cleaned.splitlines() if line.strip()), "")
+        if not first_line:
+            return "未知浏览器异常"
+        if len(first_line) > 160:
+            return first_line[:157] + "..."
+        return first_line
+
+    @staticmethod
     def _cleanup_stale_profiles(profile_root: Path) -> int:
         """尝试清理未被占用的历史临时浏览器配置目录，返回成功清理的数量。"""
         removed = 0
@@ -260,15 +287,20 @@ class LoginHandler:
 
         except TimeoutException as e:
             msg = "等待登录超时，请重新尝试登录"
-            self.logger.error(f"{msg}：{e}")
+            self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {e}")
             raise RuntimeError(msg) from e
         except (NoSuchWindowException, WebDriverException) as e:
-            msg = f"等待登录过程中浏览器异常或已关闭：{e}"
+            summary = self._summarize_webdriver_error(e)
+            msg = f"等待登录过程中浏览器异常或已关闭：{summary}"
             self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {e}")
             raise RuntimeError(msg) from e
         except Exception as e:
-            msg = f"等待登录失败：{e}"
+            summary = self._summarize_webdriver_error(e)
+            msg = f"等待登录失败：{summary}"
             self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {e}")
             raise RuntimeError(msg) from e
 
     def export_session(self):
@@ -388,15 +420,20 @@ class LoginHandler:
             return True
         except TimeoutException as error:
             msg = "等待进入选课页面超时，请重新尝试登录"
-            self.logger.error(f"{msg}：{error}")
+            self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {error}")
             raise RuntimeError(msg) from error
         except (NoSuchWindowException, WebDriverException) as error:
-            msg = f"等待选课页面过程中浏览器异常或已关闭：{error}"
+            summary = self._summarize_webdriver_error(error)
+            msg = f"等待选课页面过程中浏览器异常或已关闭：{summary}"
             self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {error}")
             raise RuntimeError(msg) from error
         except Exception as error:
-            msg = f"等待选课页面出错：{error}"
+            summary = self._summarize_webdriver_error(error)
+            msg = f"等待选课页面出错：{summary}"
             self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {error}")
             raise RuntimeError(msg) from error
 
     def run(self, timeout=300, keep_open=None, wait_for_course_page=False):
@@ -435,8 +472,10 @@ class LoginHandler:
         except RuntimeError:
             raise
         except Exception as e:
-            msg = f"模拟登录失败：{e}"
+            summary = self._summarize_webdriver_error(e)
+            msg = f"模拟登录失败：{summary}"
             self.logger.error(msg)
+            self.logger.debug(f"详细异常堆栈: {e}")
             raise RuntimeError(msg) from e
         finally:
             if not succeeded:

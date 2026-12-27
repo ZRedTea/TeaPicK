@@ -22,6 +22,20 @@ from TeaPicK.utils.CourseIdUtil import CourseIdUtil
 from TeaPicK.utils.PathUtil import PathUtil
 
 
+def _short_error(error: Exception) -> str:
+    """将异常压缩为适合前端日志面板展示的单行简明信息。"""
+    text = str(error)
+    for sep in ("Stacktrace:", "; For documentation on this error"):
+        if sep in text:
+            text = text.split(sep, 1)[0]
+    first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    if not first_line:
+        return "未知异常"
+    if len(first_line) > 160:
+        return first_line[:157] + "..."
+    return first_line
+
+
 class TeaPicKController:
     """线程安全的桌面端编排控制器，隔离业务运行态与 PyWebView 桥接对象。"""
 
@@ -340,10 +354,12 @@ class TeaPicKController:
                 with self._lock:
                     self._login_running = False
                     self._session_valid = False
-                self._logger.error(f"模拟登录失败: {error}")
+                short_err = _short_error(error)
+                self._logger.error(f"模拟登录失败: {short_err}")
+                self._logger.debug(f"详细异常: {error}")
                 self._emit(
                     "teapick:login_state",
-                    {"running": False, "loggedIn": False, "error": str(error)},
+                    {"running": False, "loggedIn": False, "error": short_err},
                 )
 
         threading.Thread(target=_worker, daemon=True, name="TeaPicK-Login").start()
@@ -422,10 +438,12 @@ class TeaPicKController:
             except Exception as error:
                 with self._lock:
                     self._fetching_courses = False
-                self._logger.error(f"获取课程序号失败: {error}")
+                short_err = _short_error(error)
+                self._logger.error(f"获取课程序号失败: {short_err}")
+                self._logger.debug(f"详细异常: {error}")
                 self._emit(
                     "teapick:course_progress",
-                    {"running": False, "error": str(error), "message": f"获取失败：{error}"},
+                    {"running": False, "error": short_err, "message": f"获取失败：{short_err}"},
                 )
 
         threading.Thread(target=_worker, daemon=True, name="TeaPicK-Courses").start()
@@ -513,10 +531,12 @@ class TeaPicKController:
                 with self._lock:
                     self._selection_running = False
                     self._stop_event = None
-                self._logger.error(f"抢课任务异常: {error}")
+                short_err = _short_error(error)
+                self._logger.error(f"抢课任务异常: {short_err}")
+                self._logger.debug(f"详细异常: {error}")
                 self._emit(
                     "teapick:selection_state",
-                    {"running": False, "scheduledAt": None, "error": str(error)},
+                    {"running": False, "scheduledAt": None, "error": short_err},
                 )
 
         threading.Thread(target=_worker, daemon=True, name="TeaPicK-Select").start()
