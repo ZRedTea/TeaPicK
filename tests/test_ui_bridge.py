@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.2.0")
+        self.assertEqual(state["data"]["about"]["version"], "2.2.1")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")
@@ -108,6 +108,26 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(res_del["ok"])
         self.assertEqual(len(res_del["courses"]), 1)
         self.assertEqual(res_del["courses"][0]["courseNo"], "26271.CS201.01")
+
+    def test_edit_course_in_place_when_course_no_changes(self):
+        self.controller._courses[0].setCourseId("1001")
+        res = self.api.add_or_update_course(
+            "信息检索新版",
+            "26271.NEW.01",
+            group_id="99",
+            original_course_no="26271.28120030-1.08",
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(res["courses"]), 1)
+        edited = res["courses"][0]
+        self.assertEqual(edited["courseName"], "信息检索新版")
+        self.assertEqual(edited["courseNo"], "26271.NEW.01")
+        self.assertEqual(edited["groupId"], "99")
+        self.assertIsNone(edited["courseId"])
+
+        txt = (self.cfg_dir / "courses.txt").read_text(encoding="utf-8")
+        self.assertIn("26271.NEW.01 信息检索新版 group=99", txt)
+        self.assertNotIn("26271.28120030-1.08", txt)
 
     def test_import_courses_text_adds_and_updates(self):
         res = self.api.import_courses_text(

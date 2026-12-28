@@ -359,10 +359,12 @@ class TeaPicKController:
         course_name: str,
         course_no: str,
         group_id: str | None = None,
+        original_course_no: str | None = None,
     ) -> dict:
         name = str(course_name or "").strip()
         no = str(course_no or "").strip()
         gid = str(group_id).strip() if group_id not in (None, "") else None
+        orig = str(original_course_no or "").strip()
         if not no:
             return {"ok": False, "error": "课程编号不能为空"}
         if not name:
@@ -370,16 +372,38 @@ class TeaPicKController:
 
         try:
             with self._lock:
-                updated = False
-                for course in self._courses:
-                    if course.getCourseNo() == no:
-                        course.setCourseName(name)
-                        course.setGroupId(gid)
-                        updated = True
-                        break
-                if not updated:
-                    self._courses.append(CourseModel(courseName=name, courseNo=no, groupId=gid))
-                    self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
+                if orig and orig != no:
+                    orig_idx = next((i for i, c in enumerate(self._courses) if c.getCourseNo() == orig), -1)
+                    target = next((c for c in self._courses if c.getCourseNo() == no), None)
+                    if target is not None:
+                        if orig_idx != -1:
+                            self._courses.pop(orig_idx)
+                            self._course_states.pop(orig, None)
+                        target.setCourseName(name)
+                        target.setGroupId(gid)
+                    elif orig_idx != -1:
+                        orig_course = self._courses[orig_idx]
+                        orig_course.setCourseName(name)
+                        orig_course.setCourseNo(no)
+                        orig_course.setGroupId(gid)
+                        orig_course.setCourseId(None)
+                        orig_course.setSelected(False)
+                        self._course_states.pop(orig, None)
+                        self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
+                    else:
+                        self._courses.append(CourseModel(courseName=name, courseNo=no, groupId=gid))
+                        self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
+                else:
+                    updated = False
+                    for course in self._courses:
+                        if course.getCourseNo() == no:
+                            course.setCourseName(name)
+                            course.setGroupId(gid)
+                            updated = True
+                            break
+                    if not updated:
+                        self._courses.append(CourseModel(courseName=name, courseNo=no, groupId=gid))
+                        self._course_states[no] = {"status": str(SelectionStatus.IDLE), "detail": ""}
                 ConfigUtil.save_course_list(self._courses)
                 courses = self._serialize_courses_locked()
             self._emit("teapick:courses_updated", {"courses": courses})
@@ -801,8 +825,14 @@ class BridgeApi:
     def get_courses(self) -> dict:
         return self._controller.get_courses()
 
-    def add_or_update_course(self, course_name: str, course_no: str, group_id: str | None = None) -> dict:
-        return self._controller.add_or_update_course(course_name, course_no, group_id)
+    def add_or_update_course(
+        self,
+        course_name: str,
+        course_no: str,
+        group_id: str | None = None,
+        original_course_no: str | None = None,
+    ) -> dict:
+        return self._controller.add_or_update_course(course_name, course_no, group_id, original_course_no)
 
     def delete_course(self, course_no: str) -> dict:
         return self._controller.delete_course(course_no)

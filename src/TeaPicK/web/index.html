@@ -22,7 +22,7 @@
           <span id="taskBannerDone" class="task-done-mark" aria-label="Done" hidden>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
           </span>
-          <button id="taskBannerCloseBtn" class="task-close-btn" type="button" aria-label="Close" title="关闭">×</button>
+          <button id="taskBannerCloseBtn" class="task-close-btn" type="button" aria-label="Close" title="关闭" data-i18n-title="closeBannerTitle">×</button>
         </div>
       </div>
       <div class="task-progress-track">
@@ -36,7 +36,7 @@
           <img src="assets/icon.png" alt="TeaPicK" class="brand-icon" />
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">2.2.0 Darjeeling</span>
+        <span id="versionPill" class="version-pill">2.2.1 Darjeeling</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
@@ -257,7 +257,7 @@
           <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
             <div class="field">
               <label for="modalCourseName" data-i18n="courseNameLabel">课程名称</label>
-              <input id="modalCourseName" class="input" type="text" placeholder="信息检索" />
+              <input id="modalCourseName" class="input" type="text" placeholder="信息检索" data-i18n-placeholder="courseNamePlaceholder" />
             </div>
             <div class="field">
               <label for="modalCourseNo" data-i18n="courseNoLabel">课程编号 (长)</label>
@@ -267,7 +267,7 @@
           <div class="form-grid" style="grid-template-columns: 1fr auto; align-items: end;">
             <div class="field">
               <label for="modalGroupId" data-i18n="groupIdLabel">分组 ID (可选)</label>
-              <input id="modalGroupId" class="input mono" type="text" placeholder="留空表示不分组" />
+              <input id="modalGroupId" class="input mono" type="text" placeholder="留空表示不分组" data-i18n-placeholder="groupIdPlaceholder" />
             </div>
             <button id="modalSaveBtn" class="btn btn-primary" type="button" data-i18n="saveBtn">保存课程</button>
           </div>
@@ -288,7 +288,7 @@
           <div class="field">
             <label for="poolSearchInput" data-i18n="poolSearchLabel">从课程池检索（支持课名 / 课号 / 教师）</label>
             <div style="display: flex; gap: 8px;">
-              <input id="poolSearchInput" class="input" type="text" placeholder="输入关键词搜索..." />
+              <input id="poolSearchInput" class="input" type="text" placeholder="输入关键词搜索..." data-i18n-placeholder="poolSearchPlaceholder" />
               <button id="poolSearchBtn" class="btn" type="button" data-i18n="searchBtn">搜索</button>
             </div>
           </div>

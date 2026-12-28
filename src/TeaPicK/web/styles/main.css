@@ -353,8 +353,14 @@ body {
   display: none;
 }
 
+@keyframes page-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .page.active {
   display: flex;
+  animation: page-fade-in 0.18s ease-out;
 }
 
 .main-card {
@@ -560,7 +566,8 @@ body {
   transition: opacity 0.15s ease;
 }
 
-.course-card:hover .course-actions {
+.course-card:hover .course-actions,
+.course-card:focus-within .course-actions {
   opacity: 1;
 }
 
@@ -881,6 +888,13 @@ textarea.input {
 
 .btn-danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.16);
+}
+
+.btn-danger.confirming,
+.btn-danger.confirming:hover:not(:disabled) {
+  color: #fff;
+  background: #ef4444;
+  border-color: #ef4444;
 }
 
 .btn-sm {

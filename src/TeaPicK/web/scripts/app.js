@@ -16,6 +16,7 @@ const state = {
   summary: { succeeded: 0, failed: 0 },
   about: null,
   countdownTimer: null,
+  editingCourseNo: null,
 };
 
 const MIN_INTERVAL = 0.5;
@@ -53,7 +54,9 @@ function updateIntervalButtons() {
 
 function setIntervalValue(val) {
   const clamped = Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, val));
-  $("intervalInput").value = formatInterval(clamped);
+  const formatted = formatInterval(clamped);
+  $("intervalInput").value = formatted;
+  localStorage.setItem("teapick.interval", formatted);
   updateIntervalButtons();
   return clamped;
 }
@@ -153,6 +156,12 @@ function applyLang(lang) {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     const key = el.dataset.i18nPlaceholder;
     el.placeholder = t(key);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.dataset.i18nTitle;
+    const text = t(key);
+    el.title = text;
+    el.setAttribute("aria-label", text);
   });
   renderSessionPill();
   renderCourses();
@@ -291,7 +300,20 @@ function renderCourses() {
     delBtn.className = "btn btn-icon btn-danger";
     delBtn.type = "button";
     delBtn.textContent = t("deleteBtn");
+    let resetTimer = null;
     delBtn.addEventListener("click", async () => {
+      if (delBtn.dataset.confirming !== "1") {
+        delBtn.dataset.confirming = "1";
+        delBtn.classList.add("confirming");
+        delBtn.textContent = t("confirmDeleteBtn");
+        resetTimer = setTimeout(() => {
+          delBtn.dataset.confirming = "";
+          delBtn.classList.remove("confirming");
+          delBtn.textContent = t("deleteBtn");
+        }, 2800);
+        return;
+      }
+      if (resetTimer) clearTimeout(resetTimer);
       const res = await callApi("delete_course", c.courseNo);
       if (res.ok) {
         state.courses = res.courses;
@@ -311,12 +333,27 @@ function renderCourses() {
 
 function renderControls() {
   const busy = state.selectionRunning || !!state.scheduledAt;
+  const hasMatchedId = state.courses.some((c) => !!c.courseId);
+  const scheduleMode = $("scheduleToggle").checked && !state.selectionRunning;
+
   $("loginBtn").disabled = state.loginRunning || state.selectionRunning;
-  $("fetchIdsBtn").disabled = state.fetchingCourses || state.selectionRunning;
-  $("startBtn").disabled = busy;
-  $("startBtn").textContent = $("scheduleToggle").checked && !state.selectionRunning
-    ? t("scheduleStartBtn")
-    : t("startBtn");
+  $("loginBtn").textContent = state.loginRunning ? t("loginRunningBtn") : t("loginBtn");
+
+  $("fetchIdsBtn").disabled = state.fetchingCourses || state.selectionRunning || !state.loggedIn;
+  $("fetchIdsBtn").textContent = state.fetchingCourses ? t("fetchingIdsBtn") : t("fetchIdsBtn");
+  $("fetchIdsBtn").title = !state.loggedIn ? t("needLoginHint") : "";
+
+  $("startBtn").textContent = scheduleMode ? t("scheduleStartBtn") : t("startBtn");
+  if (scheduleMode) {
+    $("startBtn").disabled = busy;
+    $("startBtn").title = "";
+  } else {
+    $("startBtn").disabled = busy || !state.loggedIn || !hasMatchedId;
+    $("startBtn").title = !state.loggedIn
+      ? t("needLoginHint")
+      : (!hasMatchedId ? t("needCourseIdHint") : "");
+  }
+
   $("stopBtn").disabled = !busy;
   $("sumSucceeded").textContent = String(state.summary?.succeeded || 0);
   $("sumFailed").textContent = String(state.summary?.failed || 0);
@@ -356,6 +393,7 @@ function matchesLogFilter(entry) {
 function appendLogLine(entry, scroll = true) {
   if (!matchesLogFilter(entry)) return;
   const consoleEl = $("logConsole");
+  const wasNearBottom = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight <= 28;
   const line = document.createElement("div");
   line.className = "log-line";
 
@@ -375,7 +413,7 @@ function appendLogLine(entry, scroll = true) {
   while (consoleEl.childElementCount > 400) {
     consoleEl.firstChild.remove();
   }
-  if (scroll) {
+  if (scroll && wasNearBottom) {
     consoleEl.scrollTop = consoleEl.scrollHeight;
   }
 }
@@ -402,7 +440,8 @@ function renderDirs() {
     info.style.flexDirection = "column";
     info.style.gap = "2px";
     const label = document.createElement("strong");
-    label.textContent = kind;
+    const dirKey = `dir_${kind}`;
+    label.textContent = I18N[state.lang]?.[dirKey] || kind;
     const pathEl = document.createElement("span");
     pathEl.className = "path-text";
     pathEl.textContent = fullPath;
@@ -443,6 +482,7 @@ function switchModalTab(tab, animate = true) {
 }
 
 function openCourseModal(course = null) {
+  state.editingCourseNo = course ? course.courseNo : null;
   $("modalTitle").textContent = course ? t("modalEditTitle") : t("modalAddTitle");
   $("modalCourseName").value = course?.courseName || "";
   $("modalCourseNo").value = course?.courseNo || "";
@@ -452,10 +492,14 @@ function openCourseModal(course = null) {
   $("poolResults").innerHTML = "";
   switchModalTab("manual", false);
   $("courseModal").classList.add("open");
-  requestAnimationFrame(() => syncModalTabIndicator(false));
+  requestAnimationFrame(() => {
+    syncModalTabIndicator(false);
+    $("modalCourseName").focus();
+  });
 }
 
 function closeCourseModal() {
+  state.editingCourseNo = null;
   $("courseModal").classList.remove("open");
 }
 
@@ -619,7 +663,8 @@ function bindEvents() {
       "add_or_update_course",
       $("modalCourseName").value,
       $("modalCourseNo").value,
-      $("modalGroupId").value || null
+      $("modalGroupId").value || null,
+      state.editingCourseNo
     );
     if (res.ok) {
       state.courses = res.courses;
@@ -627,6 +672,21 @@ function bindEvents() {
       closeCourseModal();
     } else {
       toast(res.error || "save failed", true);
+    }
+  });
+
+  ["modalCourseName", "modalCourseNo", "modalGroupId"].forEach((id) => {
+    $(id).addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("modalSaveBtn").click();
+      }
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("courseModal").classList.contains("open")) {
+      closeCourseModal();
     }
   });
 
@@ -678,6 +738,16 @@ function bindEvents() {
     }
   });
 
+  $("browserSelect").addEventListener("change", () => {
+    localStorage.setItem("teapick.browser", $("browserSelect").value);
+  });
+  $("stopPermanentToggle").addEventListener("change", () => {
+    localStorage.setItem("teapick.stopPermanent", String($("stopPermanentToggle").checked));
+  });
+  $("keepBrowserToggle").addEventListener("change", () => {
+    localStorage.setItem("teapick.keepBrowser", String($("keepBrowserToggle").checked));
+  });
+
   $("scheduleToggle").addEventListener("change", () => {
     renderControls();
   });
@@ -714,7 +784,7 @@ function bindEvents() {
     if ($("scheduleToggle").checked) {
       const targetIso = $("scheduleTimeInput").value;
       if (!targetIso) {
-        toast("请选择定时时间", true);
+        toast(t("chooseScheduleTime"), true);
         return;
       }
       const res = await callApi("schedule_selection", targetIso, interval, stopPerm);
@@ -752,7 +822,7 @@ function bindEvents() {
       courseSelectURL: $("cfgSelectUrl").value,
     });
     if (res.ok) {
-      toast("OK");
+      toast(t("siteSaved"));
     } else {
       toast(res.error || "save failed", true);
     }
@@ -760,7 +830,7 @@ function bindEvents() {
 
   $("closeBrowserBtn").addEventListener("click", async () => {
     await callApi("close_browser");
-    toast("OK");
+    toast(t("browserClosed"));
   });
 
   $("taskBannerCloseBtn").addEventListener("click", async () => {
@@ -866,6 +936,23 @@ async function init() {
     syncModalTabIndicator(false);
   });
   requestAnimationFrame(() => syncNavIndicator(false));
+
+  const savedInterval = parseIntervalRaw(localStorage.getItem("teapick.interval"));
+  if (savedInterval !== null) {
+    setIntervalValue(savedInterval);
+  }
+  const savedBrowser = localStorage.getItem("teapick.browser");
+  if (savedBrowser === "chrome" || savedBrowser === "edge") {
+    $("browserSelect").value = savedBrowser;
+  }
+  const savedStopPerm = localStorage.getItem("teapick.stopPermanent");
+  if (savedStopPerm !== null) {
+    $("stopPermanentToggle").checked = savedStopPerm === "true";
+  }
+  const savedKeepBrowser = localStorage.getItem("teapick.keepBrowser");
+  if (savedKeepBrowser !== null) {
+    $("keepBrowserToggle").checked = savedKeepBrowser === "true";
+  }
 
   renderAbout();
   if (d.taskProgress) {
