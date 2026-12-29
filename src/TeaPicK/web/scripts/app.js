@@ -1,4 +1,5 @@
 import { callApi, onEvent } from "./api.js";
+import { CHANGELOG } from "./changelog.js?v=2.4.0";
 import { I18N } from "./i18n.js";
 
 const state = {
@@ -15,6 +16,8 @@ const state = {
   scheduledAt: null,
   summary: { succeeded: 0, failed: 0 },
   about: null,
+  lastSeenVersion: "",
+  showWhatsNew: false,
   countdownTimer: null,
   editingCourseNo: null,
 };
@@ -208,6 +211,8 @@ function applyLang(lang) {
   renderCourses();
   renderControls();
   renderDirs();
+  renderChangelogList();
+  renderWhatsNew();
   syncWindowMaximized(document.documentElement.dataset.maximized === "true");
   requestAnimationFrame(() => {
     syncNavIndicator(false);
@@ -549,6 +554,151 @@ function closeCourseModal() {
   $("courseModal").classList.remove("open");
 }
 
+function localizedText(mapOrText) {
+  if (typeof mapOrText === "string") return mapOrText;
+  if (!mapOrText) return "";
+  return mapOrText[state.lang] || mapOrText["zh-CN"] || mapOrText.en || "";
+}
+
+function createChangeTag(type) {
+  const tag = document.createElement("span");
+  const normalized = type === "fix" || type === "improve" ? type : "feat";
+  tag.className = `change-tag ${normalized}`;
+  const key = normalized === "fix" ? "tagFix" : normalized === "improve" ? "tagImprove" : "tagFeat";
+  tag.textContent = t(key);
+  return tag;
+}
+
+function renderChangelogList() {
+  const container = $("changelogList");
+  if (!container) return;
+  container.innerHTML = "";
+  const curVersion = state.about?.version || "";
+
+  for (const entry of CHANGELOG) {
+    const isCurrent = !!curVersion && entry.version === curVersion;
+    const card = document.createElement("article");
+    card.className = `changelog-card${isCurrent ? " current" : ""}`;
+
+    const head = document.createElement("div");
+    head.className = "changelog-head";
+    const group = document.createElement("div");
+    group.className = "changelog-ver-group";
+    const ver = document.createElement("span");
+    ver.className = "changelog-ver";
+    ver.textContent = `v${entry.version}`;
+    const code = document.createElement("span");
+    code.className = "changelog-codename";
+    code.textContent = entry.codename;
+    group.append(ver, code);
+    if (isCurrent) {
+      const badge = document.createElement("span");
+      badge.className = "changelog-current-badge";
+      badge.textContent = t("changelogCurrent");
+      group.appendChild(badge);
+    }
+
+    const date = document.createElement("span");
+    date.className = "changelog-date";
+    date.textContent = entry.date;
+    head.append(group, date);
+
+    const summary = document.createElement("div");
+    summary.className = "changelog-summary";
+    summary.textContent = localizedText(entry.title);
+
+    const list = document.createElement("ul");
+    list.className = "changelog-items";
+    for (const ch of entry.changes || []) {
+      const li = document.createElement("li");
+      li.className = "changelog-item";
+      const txt = document.createElement("span");
+      txt.textContent = localizedText(ch.text);
+      li.append(createChangeTag(ch.type), txt);
+      list.appendChild(li);
+    }
+
+    card.append(head, summary, list);
+    container.appendChild(card);
+  }
+}
+
+function renderWhatsNew() {
+  const container = $("whatsNewContent");
+  if (!container) return;
+  container.innerHTML = "";
+  const curVersion = state.about?.version || CHANGELOG[0]?.version || "";
+  const entry = CHANGELOG.find((e) => e.version === curVersion) || CHANGELOG[0];
+  if (!entry) return;
+
+  const hero = document.createElement("div");
+  hero.className = "whats-new-hero";
+  const icon = document.createElement("img");
+  icon.src = "assets/icon.png";
+  icon.alt = "TeaPicK";
+  icon.className = "whats-new-icon";
+
+  const heroText = document.createElement("div");
+  heroText.className = "whats-new-hero-text";
+  const heroVer = document.createElement("div");
+  heroVer.className = "whats-new-hero-ver";
+  heroVer.textContent = `TeaPicK v${entry.version} · ${entry.codename}`;
+  const heroSub = document.createElement("div");
+  heroSub.className = "whats-new-hero-sub";
+  heroSub.textContent = state.lastSeenVersion
+    ? t("whatsNewUpgradeFrom")
+        .replace("{prev}", state.lastSeenVersion)
+        .replace("{curr}", entry.version)
+    : t("whatsNewFirstLaunch").replace("{curr}", entry.version);
+  heroText.append(heroVer, heroSub);
+  hero.append(icon, heroText);
+
+  const card = document.createElement("div");
+  card.className = "changelog-card current";
+  const summary = document.createElement("div");
+  summary.className = "changelog-summary";
+  summary.textContent = localizedText(entry.title);
+  const list = document.createElement("ul");
+  list.className = "changelog-items";
+  for (const ch of entry.changes || []) {
+    const li = document.createElement("li");
+    li.className = "changelog-item";
+    const txt = document.createElement("span");
+    txt.textContent = localizedText(ch.text);
+    li.append(createChangeTag(ch.type), txt);
+    list.appendChild(li);
+  }
+  card.append(summary, list);
+
+  container.append(hero, card);
+}
+
+function openChangelogModal() {
+  renderChangelogList();
+  $("changelogModal")?.classList.add("open");
+}
+
+function closeChangelogModal() {
+  $("changelogModal")?.classList.remove("open");
+}
+
+function openWhatsNewModal() {
+  renderWhatsNew();
+  $("whatsNewModal")?.classList.add("open");
+}
+
+async function closeWhatsNewModal(acknowledge = true) {
+  $("whatsNewModal")?.classList.remove("open");
+  if (acknowledge && state.showWhatsNew) {
+    state.showWhatsNew = false;
+    const curVersion = state.about?.version || "";
+    const res = await callApi("acknowledge_version", curVersion);
+    if (res?.ok) {
+      state.lastSeenVersion = res.lastSeenVersion || curVersion;
+    }
+  }
+}
+
 async function runPoolSearch() {
   const kw = $("poolSearchInput").value.trim();
   const res = await callApi("search_course_pool", kw, 50);
@@ -749,6 +899,22 @@ function bindEvents() {
     if (e.target === $("courseModal")) closeCourseModal();
   });
 
+  $("openChangelogBtn").addEventListener("click", openChangelogModal);
+  $("changelogCloseBtn").addEventListener("click", closeChangelogModal);
+  $("changelogModal").addEventListener("click", (e) => {
+    if (e.target === $("changelogModal")) closeChangelogModal();
+  });
+
+  $("whatsNewCloseBtn").addEventListener("click", () => closeWhatsNewModal(true));
+  $("whatsNewOkBtn").addEventListener("click", () => closeWhatsNewModal(true));
+  $("whatsNewHistoryBtn").addEventListener("click", async () => {
+    await closeWhatsNewModal(true);
+    openChangelogModal();
+  });
+  $("whatsNewModal").addEventListener("click", (e) => {
+    if (e.target === $("whatsNewModal")) closeWhatsNewModal(true);
+  });
+
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchModalTab(btn.dataset.modalTab));
   });
@@ -797,7 +963,12 @@ function bindEvents() {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("courseModal").classList.contains("open")) {
+    if (e.key !== "Escape") return;
+    if ($("whatsNewModal")?.classList.contains("open")) {
+      closeWhatsNewModal(true);
+    } else if ($("changelogModal")?.classList.contains("open")) {
+      closeChangelogModal();
+    } else if ($("courseModal")?.classList.contains("open")) {
       closeCourseModal();
     }
   });
@@ -1038,6 +1209,8 @@ async function init() {
   state.summary = d.summary || { succeeded: 0, failed: 0 };
   state.logs = d.recentLogs || [];
   state.about = d.about || null;
+  state.lastSeenVersion = d.lastSeenVersion || "";
+  state.showWhatsNew = !!d.showWhatsNew;
 
   window.addEventListener("resize", () => {
     syncNavIndicator(false);
@@ -1074,6 +1247,8 @@ async function init() {
   syncWindowMaximized(!!d.maximized);
   callApi("window_set_theme", state.theme);
   renderAbout();
+  renderChangelogList();
+  renderWhatsNew();
   if (d.taskProgress) {
     renderTaskBanner(d.taskProgress);
   }
@@ -1082,6 +1257,9 @@ async function init() {
   renderControls();
   updateIntervalButtons();
   renderAllLogs();
+  if (state.showWhatsNew) {
+    requestAnimationFrame(() => openWhatsNewModal());
+  }
 }
 
 init();

@@ -108,8 +108,8 @@ class TestPackagingP3(unittest.TestCase):
         pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
         pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
         self.assertEqual(TeaPicK.__version__, pyproject["project"]["version"])
-        self.assertEqual(TeaPicK.__version__, "2.3.2")
-        self.assertEqual(TeaPicK.__codename__, "Darjeeling")
+        self.assertEqual(TeaPicK.__version__, "2.4.0")
+        self.assertEqual(TeaPicK.__codename__, "Earl Grey")
         eps = [e for e in metadata.entry_points(group="console_scripts") if e.name == "teapick"]
         self.assertEqual(len(eps), 1)
         self.assertEqual(eps[0].value, "TeaPicK.application:main")

@@ -92,8 +92,8 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.3.2")
-        self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
+        self.assertEqual(state["data"]["about"]["version"], "2.4.0")
+        self.assertEqual(state["data"]["about"]["codename"], "Earl Grey")
 
         res = self.api.save_profile_id("3030")
         self.assertTrue(res["ok"])
@@ -428,6 +428,36 @@ class TestBridgeApi(unittest.TestCase):
             user32, _ = apis
             self.assertEqual(user32.IsIconic.restype, wintypes.BOOL)
             self.assertEqual(user32.SetLayeredWindowAttributes.restype, wintypes.BOOL)
+
+    def test_whats_new_flag_and_acknowledge_version_persists_in_toml(self):
+        state_before = self.api.get_initial_state()
+        self.assertTrue(state_before["ok"])
+        self.assertTrue(state_before["data"]["showWhatsNew"])
+        self.assertEqual(state_before["data"]["lastSeenVersion"], "")
+
+        ack = self.api.acknowledge_version()
+        self.assertTrue(ack["ok"])
+        self.assertEqual(ack["lastSeenVersion"], "2.4.0")
+
+        # Updating website config must preserve [ui].last_seen_version
+        self.api.save_profile_id("8888")
+
+        state_after = self.api.get_initial_state()
+        self.assertFalse(state_after["data"]["showWhatsNew"])
+        self.assertEqual(state_after["data"]["lastSeenVersion"], "2.4.0")
+
+        cfg_text = (self.cfg_dir / "config.toml").read_text(encoding="utf-8")
+        self.assertIn("[ui]", cfg_text)
+        self.assertIn('last_seen_version = "2.4.0"', cfg_text)
+        self.assertIn('profile = "8888"', cfg_text)
+
+    def test_changelog_asset_contains_current_version_and_codename(self):
+        changelog_path = PathUtil.get_web_dir() / "scripts" / "changelog.js"
+        self.assertTrue(changelog_path.is_file())
+        content = changelog_path.read_text(encoding="utf-8")
+        self.assertIn('"2.4.0"', content)
+        self.assertIn('"Earl Grey"', content)
+        self.assertIn('"1.0.0"', content)
 
 
 if __name__ == "__main__":

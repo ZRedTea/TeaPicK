@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TeaPicK</title>
   <link rel="icon" type="image/png" href="assets/icon.png" />
-  <link rel="stylesheet" href="styles/tokens.css?v=2.3.2" />
-  <link rel="stylesheet" href="styles/main.css?v=2.3.2" />
+  <link rel="stylesheet" href="styles/tokens.css?v=2.4.0" />
+  <link rel="stylesheet" href="styles/main.css?v=2.4.0" />
 </head>
 <body>
   <div class="resize-handle resize-n" data-resize="n"></div>
@@ -29,7 +29,7 @@
           <img src="assets/icon.png" alt="TeaPicK" class="brand-icon" />
         </div>
         <span class="brand-title">TeaPicK</span>
-        <span id="versionPill" class="version-pill">2.3.2 Darjeeling</span>
+        <span id="versionPill" class="version-pill">2.4.0 Earl Grey</span>
       </div>
 
       <nav class="nav-switch" role="tablist">
@@ -248,7 +248,10 @@
             <h3 class="settings-title" data-i18n="aboutTitle">关于 TeaPicK</h3>
             <dl class="about-kv">
               <dt data-i18n="aboutVersion">软件版本</dt>
-              <dd id="aboutVersion">-</dd>
+              <dd class="about-version-row">
+                <span id="aboutVersion">-</span>
+                <button id="openChangelogBtn" class="btn btn-sm" type="button" data-i18n="changelogBtn">更新日志</button>
+              </dd>
               <dt data-i18n="aboutCodename">版本代号</dt>
               <dd id="aboutCodename">-</dd>
               <dt data-i18n="aboutLicense">许可协议</dt>
@@ -324,8 +327,41 @@
     </div>
   </div>
 
+  <!-- Changelog History Modal -->
+  <div id="changelogModal" class="modal-backdrop modal-glass" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle">
+    <div class="modal modal-changelog">
+      <div class="modal-header">
+        <h3 id="changelogModalTitle" class="pane-title" data-i18n="changelogTitle">版本更新日志</h3>
+        <button id="changelogCloseBtn" class="btn btn-sm" type="button" data-i18n="closeBtn">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="changelogList" class="changelog-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Update What's New Modal -->
+  <div id="whatsNewModal" class="modal-backdrop modal-glass" role="dialog" aria-modal="true" aria-labelledby="whatsNewModalTitle">
+    <div class="modal modal-whatsnew">
+      <div class="modal-header">
+        <div class="whats-new-title-group">
+          <span class="whats-new-badge" data-i18n="whatsNewBadge">版本已更新</span>
+          <h3 id="whatsNewModalTitle" class="pane-title" data-i18n="whatsNewTitle">本次更新内容</h3>
+        </div>
+        <button id="whatsNewCloseBtn" class="btn btn-sm" type="button" data-i18n="closeBtn">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="whatsNewContent" class="whats-new-content"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="whatsNewHistoryBtn" class="btn" type="button" data-i18n="viewAllChangelogBtn">查看全部历史</button>
+        <button id="whatsNewOkBtn" class="btn btn-primary" type="button" data-i18n="whatsNewOkBtn">我知道了</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="scripts/app.js?v=2.3.2"></script>
+  <script type="module" src="scripts/app.js?v=2.4.0"></script>
 </body>
 </html>

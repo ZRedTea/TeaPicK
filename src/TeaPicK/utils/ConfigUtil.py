@@ -35,6 +35,9 @@ class ConfigUtil:
         "backupcount": 5,
         "retentiondays": 14,
     }
+    DEFAULT_UI_CONFIG = {
+        "last_seen_version": "",
+    }
 
     @staticmethod
     def _get_config_dir():
@@ -112,16 +115,31 @@ class ConfigUtil:
         except (TypeError, ValueError):
             return default
 
+    @staticmethod
+    def _normalize_ui_dict(raw: dict) -> dict:
+        key_map = {
+            "last_seen_version": "last_seen_version",
+            "lastseenversion": "last_seen_version",
+        }
+        normalized = {}
+        for key, value in raw.items():
+            lower_key = str(key).lower()
+            target_key = key_map.get(lower_key, lower_key)
+            normalized[target_key] = "" if value is None else str(value).strip()
+        return normalized
+
     @classmethod
-    def _serialize_app_config(cls, website: dict, log: dict) -> str:
+    def _serialize_app_config(cls, website: dict, log: dict, ui: dict | None = None) -> str:
         w = {**cls.DEFAULT_WEBSITE_CONFIG, **cls._normalize_website_dict(website)}
         l = {**cls.DEFAULT_LOG_CONFIG, **cls._normalize_log_dict(log)}
+        u = {**cls.DEFAULT_UI_CONFIG, **cls._normalize_ui_dict(ui or {})}
         log_name = l.get("logname") or cls.DEFAULT_LOG_CONFIG["logname"]
         max_bytes_mb = cls._to_int_or_default(l.get("maxbytesmb"), cls.DEFAULT_LOG_CONFIG["maxbytesmb"], minimum=1)
         backup_count = cls._to_int_or_default(l.get("backupcount"), cls.DEFAULT_LOG_CONFIG["backupcount"], minimum=1)
         retention_days = cls._to_int_or_default(
             l.get("retentiondays"), cls.DEFAULT_LOG_CONFIG["retentiondays"], minimum=0
         )
+        last_seen = str(u.get("last_seen_version") or "").strip()
 
         lines = [
             "# TeaPicK 主配置文件（TOML 格式，# 开头为注释）",
@@ -138,6 +156,9 @@ class ConfigUtil:
             f"max_bytes_mb = {max_bytes_mb}",
             f"backup_count = {backup_count}",
             f"retention_days = {retention_days}",
+            "",
+            "[ui]",
+            f"last_seen_version = {json.dumps(last_seen, ensure_ascii=False)}",
             "",
         ]
         return "\n".join(lines)
@@ -385,6 +406,47 @@ class ConfigUtil:
         return website, log
 
     @classmethod
+    def _load_existing_ui_for_toml(cls) -> dict:
+        ui = dict(cls.DEFAULT_UI_CONFIG)
+        toml_path = Path(cls._get_config_path(cls.CONFIG_FILENAME))
+        if toml_path.exists():
+            try:
+                data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+                if isinstance(data.get("ui"), dict):
+                    ui.update(cls._normalize_ui_dict(data["ui"]))
+            except Exception:
+                pass
+        return ui
+
+    @classmethod
+    def get_ui_config(cls, filePath: str | None = None) -> dict:
+        """读取 [ui] 界面状态配置节；文件或配置节不存在时返回默认值。"""
+        target_name = filePath or cls.CONFIG_FILENAME
+        full_path = cls._get_config_path(target_name)
+        ui = dict(cls.DEFAULT_UI_CONFIG)
+        if not os.path.exists(full_path):
+            return ui
+        try:
+            with open(full_path, "rb") as f:
+                data = tomllib.loads(f.read().decode("utf-8"))
+            if isinstance(data.get("ui"), dict):
+                ui.update(cls._normalize_ui_dict(data["ui"]))
+        except Exception:
+            pass
+        return ui
+
+    @classmethod
+    def save_ui_config(cls, updates: dict, filePath: str | None = None) -> dict:
+        """更新 [ui] 界面状态配置节并保留现有 [website] 与 [log]。"""
+        target_name = filePath or cls.CONFIG_FILENAME
+        target = Path(cls._get_config_path(target_name))
+        website, log = cls._load_existing_sections_for_toml()
+        ui = cls._load_existing_ui_for_toml()
+        ui.update(cls._normalize_ui_dict(updates))
+        cls._atomic_write_text(target, cls._serialize_app_config(website, log, ui))
+        return dict(ui)
+
+    @classmethod
     def save_website_config(cls, updates: dict, filePath: str | None = None) -> dict:
         """保存或更新站点配置（默认写入 config.toml 并保留 [log]，亦兼容显式 .ini 路径）。"""
         target_name = filePath or cls.CONFIG_FILENAME
@@ -417,8 +479,9 @@ class ConfigUtil:
             return cls._normalize_website_dict(dict(cfg.items("website")))
 
         website, log = cls._load_existing_sections_for_toml()
+        ui = cls._load_existing_ui_for_toml()
         website.update(cls._normalize_website_dict(updates))
-        cls._atomic_write_text(target, cls._serialize_app_config(website, log))
+        cls._atomic_write_text(target, cls._serialize_app_config(website, log, ui))
         return cls._normalize_website_dict(website)
 
     @classmethod
@@ -493,7 +556,8 @@ class ConfigUtil:
 
         if not toml_path.exists() and (legacy_web.exists() or legacy_log.exists()):
             website, log = cls._load_existing_sections_for_toml()
-            cls._atomic_write_text(toml_path, cls._serialize_app_config(website, log))
+            ui = cls._load_existing_ui_for_toml()
+            cls._atomic_write_text(toml_path, cls._serialize_app_config(website, log, ui))
             migrated.append(cls.CONFIG_FILENAME)
             print(f"已从旧版 INI 配置平滑迁移生成: {cls.CONFIG_FILENAME}")
 

@@ -139,14 +139,16 @@ uv run --offline python -m unittest discover -s tests -v
 | --- | --- | --- |
 | `1.0.x` | **Assam** | 初代 CLI 选课工具版本 |
 | `1.1.x–1.2.x` | **Ceylon** | 后端并发加固、工程规范化、`config.toml` + `courses.txt` 配置体系重构与桌面控制台预览 |
-| `2.0.x–2.3.x` | **Darjeeling** | PyWebView 浅蓝清透无边框桌面控制台、`config.toml`/`courses.txt` 配置体系、品牌图标、启动加速与任务进度条（当前：`2.3.2`） |
+| `2.0.x–2.3.x` | **Darjeeling** | PyWebView 浅蓝清透无边框桌面控制台、`config.toml`/`courses.txt` 配置体系、品牌图标、启动加速、任务进度条与 CRT/四边弹性窗口动效 |
+| `2.4.x` | **Earl Grey** | 更新日志时间线小窗与版本更新后首次启动提醒（当前：`2.4.0`） |
 
-后续代号按字母序延续：`Earl Grey` -> `Formosa` -> `Gyokuro` -> ...
+后续代号按字母序延续：`Formosa` -> `Gyokuro` -> ...
 
 ### 6.3 每次发版/升版同步更新清单（必检项）
 1. `pyproject.toml` 中的 `[project].version`。
 2. `src/TeaPicK/__init__.py` 中的 `__version__` 与 `__codename__`。
 3. 运行 `uv sync --offline` 刷新 `uv.lock`（否则 CI 中 `uv sync --locked` 会校验失败）。
 4. `docs/README.md` 顶部 `Version` 与 `Codename` 徽章。
-5. `tests/test_p3_backend.py` 中的版本一致性断言（用 `tomllib` 校验 `pyproject.toml` 与 `TeaPicK.__version__` / `__codename__` 同步）。
-6. 正式合入 `main` 发布时，在 `main` 上打发布标签 `vX.Y.Z`（如 `v1.1.0`）。
+5. `src/TeaPicK/web/scripts/changelog.js` 新增本版本的双语更新日志条目。
+6. `tests/test_p3_backend.py` 中的版本一致性断言（用 `tomllib` 校验 `pyproject.toml` 与 `TeaPicK.__version__` / `__codename__` 同步）。
+7. 正式合入 `main` 发布时，在 `main` 上打发布标签 `vX.Y.Z`（如 `v1.1.0`）。

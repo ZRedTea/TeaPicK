@@ -253,6 +253,20 @@ class TeaPicKController:
                 "profile": "",
             }
 
+    def _read_last_seen_version_safe(self) -> str:
+        try:
+            return str(ConfigUtil.get_ui_config().get("last_seen_version", "") or "").strip()
+        except Exception:
+            return ""
+
+    def acknowledge_version(self, version: str | None = None) -> dict:
+        target = str(version or __version__).strip() or __version__
+        try:
+            ConfigUtil.save_ui_config({"last_seen_version": target})
+            return {"ok": True, "lastSeenVersion": target}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
     def _reload_courses_locked(self) -> list[CourseModel]:
         try:
             loaded = ConfigUtil.load_courses()
@@ -343,6 +357,7 @@ class TeaPicKController:
 
     def get_initial_state(self) -> dict:
         cfg = self._read_website_config_safe()
+        last_seen = self._read_last_seen_version_safe()
         with self._lock:
             self._reload_courses_locked()
             courses = self._serialize_courses_locked()
@@ -361,6 +376,8 @@ class TeaPicKController:
                 "taskProgress": dict(self._task_progress) if self._task_progress else None,
                 "frameless": True,
                 "maximized": self._frame.is_maximized,
+                "lastSeenVersion": last_seen,
+                "showWhatsNew": last_seen != __version__,
                 "about": self.get_about_info(),
             }
         return {"ok": True, "data": data}
@@ -930,3 +947,6 @@ class BridgeApi:
 
     def window_set_theme(self, theme: str) -> dict:
         return self._controller.window_set_theme(theme)
+
+    def acknowledge_version(self, version: str | None = None) -> dict:
+        return self._controller.acknowledge_version(version)

@@ -1444,6 +1444,13 @@ textarea.input {
   font-weight: 600;
 }
 
+.about-version-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
@@ -1457,8 +1464,227 @@ textarea.input {
   z-index: 100;
 }
 
+.modal-backdrop.modal-glass {
+  background: rgba(11, 21, 36, 0.48);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+[data-theme="dark"] .modal-backdrop.modal-glass {
+  background: rgba(2, 6, 14, 0.66);
+}
+
 .modal-backdrop.open {
   display: flex;
+  animation: modal-backdrop-in 0.2s ease-out;
+}
+
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+}
+
+.modal-changelog {
+  width: min(660px, 100%);
+  max-height: 84vh;
+}
+
+.modal-whatsnew {
+  width: min(560px, 100%);
+  max-height: 82vh;
+}
+
+.whats-new-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.whats-new-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent-gradient);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--accent-shadow);
+}
+
+.changelog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.changelog-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.changelog-card.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--surface-item);
+}
+
+.changelog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.changelog-ver-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.changelog-ver {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.changelog-codename {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.changelog-current-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent-gradient);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.changelog-date {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.changelog-summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.changelog-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.changelog-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.change-tag {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.change-tag.feat {
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+}
+
+.change-tag.improve {
+  color: #059669;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.change-tag.fix {
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+[data-theme="dark"] .change-tag.improve {
+  color: #34d399;
+}
+
+[data-theme="dark"] .change-tag.fix {
+  color: #fbbf24;
+}
+
+.whats-new-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.whats-new-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, var(--accent-soft) 0%, var(--surface-panel) 100%);
+}
+
+.whats-new-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(14, 165, 233, 0.25));
+}
+
+.whats-new-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.whats-new-hero-ver {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.whats-new-hero-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .modal-backdrop.open .modal {
