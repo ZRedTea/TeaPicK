@@ -15,6 +15,7 @@ from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.models.CourseModel import CourseModel
 from TeaPicK.models.SelectionTypes import SelectionStatus
 from TeaPicK.ui.webview_bootstrap import get_webview2_status
+from TeaPicK.ui.window_frame import WindowFrameController
 from TeaPicK.utils.ConfigUtil import ConfigUtil
 from TeaPicK.utils.PathUtil import PathUtil
 
@@ -82,11 +83,38 @@ class TeaPicKController:
             LogManager.add_listener(self._on_log_event)
             self._subscribed = True
 
+        self._frame = WindowFrameController(
+            min_width=960,
+            min_height=640,
+            on_state_change=lambda st: self._emit("teapick:window_state", st),
+        )
         self._reload_courses_locked()
 
     def attach_window(self, window) -> None:
         with self._lock:
             self._window = window
+        self._frame.attach(window)
+
+    def configure_window_frame(self, theme: str = "light") -> None:
+        self._frame.configure_native_frame(theme=theme)
+
+    def window_minimize(self) -> dict:
+        return self._frame.minimize()
+
+    def window_toggle_maximize(self) -> dict:
+        return self._frame.toggle_maximize()
+
+    def window_close(self) -> dict:
+        return self._frame.close()
+
+    def window_start_drag(self) -> dict:
+        return self._frame.start_drag()
+
+    def window_start_resize(self, edge: str) -> dict:
+        return self._frame.start_resize(edge)
+
+    def window_set_theme(self, theme: str) -> dict:
+        return self._frame.apply_theme(theme)
 
     def shutdown(self) -> None:
         """优雅停止任务、取消定时、解绑日志监听器。"""
@@ -327,6 +355,8 @@ class TeaPicKController:
                 "summary": dict(self._last_summary),
                 "recentLogs": list(self._recent_logs),
                 "taskProgress": dict(self._task_progress) if self._task_progress else None,
+                "frameless": True,
+                "maximized": self._frame.is_maximized,
                 "about": self.get_about_info(),
             }
         return {"ok": True, "data": data}
@@ -878,3 +908,21 @@ class BridgeApi:
 
     def dismiss_task_progress(self) -> dict:
         return self._controller.dismiss_task_progress()
+
+    def window_minimize(self) -> dict:
+        return self._controller.window_minimize()
+
+    def window_toggle_maximize(self) -> dict:
+        return self._controller.window_toggle_maximize()
+
+    def window_close(self) -> dict:
+        return self._controller.window_close()
+
+    def window_start_drag(self) -> dict:
+        return self._controller.window_start_drag()
+
+    def window_start_resize(self, edge: str) -> dict:
+        return self._controller.window_start_resize(edge)
+
+    def window_set_theme(self, theme: str) -> dict:
+        return self._controller.window_set_theme(theme)

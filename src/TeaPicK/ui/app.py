@@ -63,10 +63,14 @@ def run_gui(progress: StartupProgress | None = None) -> int:
         height=760,
         min_size=(960, 640),
         background_color="#eef6fc",
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
     )
     controller.attach_window(window)
 
     def _on_loaded():
+        controller.configure_window_frame()
         prog.finish("桌面控制台已就绪，正在后台预加载核心模块")
         controller.start_preload()
 

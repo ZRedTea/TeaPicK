@@ -139,7 +139,7 @@ uv run --offline python -m unittest discover -s tests -v
 | --- | --- | --- |
 | `1.0.x` | **Assam** | 初代 CLI 选课工具版本 |
 | `1.1.x–1.2.x` | **Ceylon** | 后端并发加固、工程规范化、`config.toml` + `courses.txt` 配置体系重构与桌面控制台预览 |
-| `2.0.x–2.2.x` | **Darjeeling** | PyWebView 浅蓝清透现代风桌面控制台、`config.toml`/`courses.txt` 配置体系、品牌图标、启动加速与统一任务进度条（当前：`2.2.2`） |
+| `2.0.x–2.3.x` | **Darjeeling** | PyWebView 浅蓝清透无边框桌面控制台、`config.toml`/`courses.txt` 配置体系、品牌图标、启动加速与任务进度条（当前：`2.3.0`） |
 
 后续代号按字母序延续：`Earl Grey` -> `Formosa` -> `Gyokuro` -> ...
 

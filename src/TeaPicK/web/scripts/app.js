@@ -90,6 +90,20 @@ function applyTheme(theme) {
   localStorage.setItem("teapick.theme", state.theme);
   $("themeLightBtn").classList.toggle("active", state.theme === "light");
   $("themeDarkBtn").classList.toggle("active", state.theme === "dark");
+  if (window.pywebview?.api?.window_set_theme) {
+    callApi("window_set_theme", state.theme);
+  }
+}
+
+function syncWindowMaximized(isMax) {
+  const maxed = !!isMax;
+  document.documentElement.dataset.maximized = String(maxed);
+  const btn = $("winMaxBtn");
+  if (btn) {
+    const label = t(maxed ? "winRestore" : "winMaximize");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
 }
 
 function switchThemeAnimated(theme, orbEl) {
@@ -167,6 +181,7 @@ function applyLang(lang) {
   renderCourses();
   renderControls();
   renderDirs();
+  syncWindowMaximized(document.documentElement.dataset.maximized === "true");
   requestAnimationFrame(() => {
     syncNavIndicator(false);
     syncModalTabIndicator(false);
@@ -630,6 +645,44 @@ function bindEvents() {
   $("navWorkbench").addEventListener("click", () => switchPage("workbench"));
   $("navSettings").addEventListener("click", () => switchPage("settings"));
 
+  $("winMinBtn").addEventListener("click", () => callApi("window_minimize"));
+  $("winMaxBtn").addEventListener("click", async () => {
+    const res = await callApi("window_toggle_maximize");
+    if (res?.ok && typeof res.maximized === "boolean") {
+      syncWindowMaximized(res.maximized);
+    }
+  });
+  $("winCloseBtn").addEventListener("click", () => callApi("window_close"));
+
+  const isInteractiveTopbarTarget = (target) =>
+    !!target.closest("button, input, select, a, .nav-switch, .win-controls");
+
+  $("appTopbar").addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || isInteractiveTopbarTarget(e.target)) return;
+    callApi("window_start_drag");
+  });
+  $("appTopbar").addEventListener("dblclick", async (e) => {
+    if (isInteractiveTopbarTarget(e.target)) return;
+    const res = await callApi("window_toggle_maximize");
+    if (res?.ok && typeof res.maximized === "boolean") {
+      syncWindowMaximized(res.maximized);
+    }
+  });
+
+  document.querySelectorAll(".resize-handle").forEach((handle) => {
+    handle.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      callApi("window_start_resize", handle.dataset.resize);
+    });
+  });
+
+  onEvent("teapick:window_state", (payload) => {
+    if (payload && typeof payload.maximized === "boolean") {
+      syncWindowMaximized(payload.maximized);
+    }
+  });
+
   $("themeLightBtn").addEventListener("click", () => switchThemeAnimated("light", $("themeLightOrb")));
   $("themeDarkBtn").addEventListener("click", () => switchThemeAnimated("dark", $("themeDarkOrb")));
   $("langZhBtn").addEventListener("click", () => applyLang("zh-CN"));
@@ -963,6 +1016,8 @@ async function init() {
   $("pageWorkbench").setAttribute("aria-hidden", "false");
   $("pageSettings").setAttribute("aria-hidden", "true");
 
+  syncWindowMaximized(!!d.maximized);
+  callApi("window_set_theme", state.theme);
   renderAbout();
   if (d.taskProgress) {
     renderTaskBanner(d.taskProgress);

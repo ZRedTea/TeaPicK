@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.2.2")
+        self.assertEqual(state["data"]["about"]["version"], "2.3.0")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")
@@ -234,6 +234,26 @@ class TestBridgeApi(unittest.TestCase):
         dismiss = self.api.dismiss_task_progress()
         self.assertTrue(dismiss["ok"])
         self.assertIsNone(self.api.get_initial_state()["data"]["taskProgress"])
+
+    def test_window_frame_controls_and_state_event(self):
+        self.assertTrue(self.api.window_minimize()["ok"])
+        self.fake_window.minimize.assert_called_once()
+
+        res_max = self.api.window_toggle_maximize()
+        self.assertTrue(res_max["ok"])
+        self.assertTrue(res_max["maximized"])
+
+        res_restore = self.api.window_toggle_maximize()
+        self.assertTrue(res_restore["ok"])
+        self.assertFalse(res_restore["maximized"])
+
+        self.assertTrue(self.api.window_set_theme("dark")["ok"])
+        self.assertFalse(self.api.window_start_resize("invalid")["ok"])
+        self.assertTrue(self.api.window_close()["ok"])
+        self.fake_window.destroy.assert_called_once()
+
+        calls = [c.args[0] for c in self.fake_window.evaluate_js.call_args_list]
+        self.assertTrue(any("teapick:window_state" in c for c in calls))
 
     def test_startup_progress_non_tty_lifecycle(self):
         import io

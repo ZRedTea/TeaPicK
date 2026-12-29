@@ -2,6 +2,10 @@ export const I18N = {
   "zh-CN": {
     navWorkbench: "抢课工作台",
     navSettings: "设置",
+    winMinimize: "最小化",
+    winMaximize: "最大化",
+    winRestore: "还原",
+    winClose: "关闭",
     sessionLoggedOut: "未登录",
     sessionValid: "会话有效",
     sessionInvalid: "会话失效",
@@ -88,6 +92,10 @@ export const I18N = {
   en: {
     navWorkbench: "Workbench",
     navSettings: "Settings",
+    winMinimize: "Minimize",
+    winMaximize: "Maximize",
+    winRestore: "Restore",
+    winClose: "Close",
     sessionLoggedOut: "Signed Out",
     sessionValid: "Session Active",
     sessionInvalid: "Session Expired",

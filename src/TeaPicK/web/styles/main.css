@@ -15,6 +15,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Frameless 8-way resize handles */
+.resize-handle {
+  position: fixed;
+  z-index: 900;
+}
+
+.resize-n { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.resize-s { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.resize-e { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.resize-w { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.resize-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.resize-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.resize-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.resize-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+
+[data-maximized="true"] .resize-handle {
+  display: none;
+}
+
 .app-shell {
   height: 100%;
   display: flex;
@@ -200,12 +219,64 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 10px 0 16px;
   border-radius: var(--radius-lg);
   background: var(--surface-header);
   backdrop-filter: blur(18px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-item);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.win-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  margin: 0 2px;
+}
+
+.win-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.win-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.22s var(--ease-jelly);
+}
+
+.win-btn:hover {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.win-btn:active {
+  transform: scale(0.92);
+  transition-duration: 0.08s;
+}
+
+.win-btn-close:hover {
+  background: #ef4444;
+  color: #fff;
+}
+
+[data-maximized="true"] #winMaxBtn .icon-max {
+  display: none;
+}
+
+:not([data-maximized="true"]) #winMaxBtn .icon-restore {
+  display: none;
 }
 
 .brand {
