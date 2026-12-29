@@ -30,7 +30,7 @@ body {
 .resize-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
 .resize-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 
-[data-maximized="true"] .resize-handle {
+html[data-maximized="true"] .resize-handle {
   display: none;
 }
 
@@ -271,12 +271,16 @@ body {
   color: #fff;
 }
 
-[data-maximized="true"] #winMaxBtn .icon-max {
+#winMaxBtn .icon-restore {
   display: none;
 }
 
-:not([data-maximized="true"]) #winMaxBtn .icon-restore {
+html[data-maximized="true"] #winMaxBtn .icon-max {
   display: none;
+}
+
+html[data-maximized="true"] #winMaxBtn .icon-restore {
+  display: block;
 }
 
 .brand {

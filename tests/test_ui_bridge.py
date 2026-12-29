@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.3.0")
+        self.assertEqual(state["data"]["about"]["version"], "2.3.1")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")
@@ -299,6 +299,62 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(any(st == "running" for _, _, st in events))
         self.assertEqual(events[-1][0], 100)
         self.assertEqual(events[-1][2], "done")
+
+    def test_no_cache_http_server_headers_and_cache_purge(self):
+        import urllib.request
+        from TeaPicK.ui.http_server import build_no_cache_server_class, clear_webview_http_cache
+
+        cache_root = self.root / "webview2"
+        http_cache = cache_root / "EBWebView" / "Default" / "Cache"
+        code_cache = cache_root / "EBWebView" / "Default" / "Code Cache"
+        local_storage = cache_root / "EBWebView" / "Default" / "Local Storage" / "leveldb"
+        http_cache.mkdir(parents=True)
+        code_cache.mkdir(parents=True)
+        local_storage.mkdir(parents=True)
+        (http_cache / "data_0").write_bytes(b"cached")
+        (code_cache / "js").write_bytes(b"compiled")
+        keep_file = local_storage / "0001.ldb"
+        keep_file.write_bytes(b"prefs")
+
+        clear_webview_http_cache(cache_root)
+        self.assertFalse(http_cache.exists())
+        self.assertFalse(code_cache.exists())
+        self.assertTrue(keep_file.exists())
+
+        web_root = self.root / "web_test"
+        web_root.mkdir()
+        index_file = web_root / "index.html"
+        html_body = "<!doctype html><title>no-cache-test</title>"
+        index_file.write_text(html_body, encoding="utf-8")
+
+        server_cls = build_no_cache_server_class()
+        address, _, _ = server_cls.start_server([str(index_file)], http_port=None)
+        with urllib.request.urlopen(f"{address}index.html", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.read().decode("utf-8"), html_body)
+            cc = resp.headers.get("Cache-Control", "")
+            self.assertIn("no-store", cc)
+            self.assertIn("no-cache", cc)
+            self.assertEqual(resp.headers.get("Pragma"), "no-cache")
+            self.assertEqual(resp.headers.get("Expires"), "0")
+            self.assertIsNone(resp.headers.get("ETag"))
+
+    def test_window_frame_win32_bindings_and_hwnd_cache_reset(self):
+        import sys
+        from ctypes import wintypes
+        from TeaPicK.ui.window_frame import WindowFrameController, _get_win32_apis
+
+        frame = WindowFrameController()
+        frame._hwnd = 12345
+        frame.attach(MagicMock())
+        self.assertIsNone(frame._hwnd)
+        self.assertFalse(frame.start_resize("invalid")["ok"])
+
+        if sys.platform == "win32":
+            apis = _get_win32_apis()
+            self.assertIsNotNone(apis)
+            user32, _ = apis
+            self.assertEqual(user32.MonitorFromWindow.restype, wintypes.HMONITOR)
 
 
 if __name__ == "__main__":

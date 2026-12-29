@@ -6,6 +6,7 @@ import sys
 from TeaPicK import __codename__, __version__
 from TeaPicK.managers.LogManager import LogManager
 from TeaPicK.ui.bridge import BridgeApi, TeaPicKController
+from TeaPicK.ui.http_server import build_no_cache_server_class, clear_webview_http_cache
 from TeaPicK.ui.startup_progress import StartupProgress
 from TeaPicK.ui.webview_bootstrap import ensure_webview2_runtime
 from TeaPicK.utils.PathUtil import PathUtil
@@ -55,6 +56,8 @@ def run_gui(progress: StartupProgress | None = None) -> int:
     prog.update(75, "正在启动 .NET / WebView2 图形窗口...")
     import webview
 
+    no_cache_server = build_no_cache_server_class()
+
     window = webview.create_window(
         title=f"TeaPicK {__version__} ({__codename__})",
         url=str(index_path),
@@ -66,6 +69,7 @@ def run_gui(progress: StartupProgress | None = None) -> int:
         frameless=True,
         easy_drag=False,
         shadow=True,
+        server=no_cache_server,
     )
     controller.attach_window(window)
 
@@ -82,6 +86,7 @@ def run_gui(progress: StartupProgress | None = None) -> int:
 
     webview_cache_dir = PathUtil.get_cache_dir() / "webview2"
     webview_cache_dir.mkdir(parents=True, exist_ok=True)
+    clear_webview_http_cache(webview_cache_dir)
 
     try:
         webview.start(
@@ -90,6 +95,7 @@ def run_gui(progress: StartupProgress | None = None) -> int:
             icon=icon_arg,
             private_mode=False,
             storage_path=str(webview_cache_dir),
+            server=no_cache_server,
         )
         prog.finish("桌面控制台已关闭")
         return 0

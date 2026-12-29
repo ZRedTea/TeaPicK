@@ -659,6 +659,7 @@ function bindEvents() {
 
   $("appTopbar").addEventListener("mousedown", (e) => {
     if (e.button !== 0 || isInteractiveTopbarTarget(e.target)) return;
+    e.preventDefault();
     callApi("window_start_drag");
   });
   $("appTopbar").addEventListener("dblclick", async (e) => {
@@ -668,6 +669,22 @@ function bindEvents() {
       syncWindowMaximized(res.maximized);
     }
   });
+
+  const appShell = document.querySelector(".app-shell");
+  if (appShell) {
+    appShell.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target !== appShell || e.clientY > 66) return;
+      e.preventDefault();
+      callApi("window_start_drag");
+    });
+    appShell.addEventListener("dblclick", async (e) => {
+      if (e.target !== appShell || e.clientY > 66) return;
+      const res = await callApi("window_toggle_maximize");
+      if (res?.ok && typeof res.maximized === "boolean") {
+        syncWindowMaximized(res.maximized);
+      }
+    });
+  }
 
   document.querySelectorAll(".resize-handle").forEach((handle) => {
     handle.addEventListener("mousedown", (e) => {

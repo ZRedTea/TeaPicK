@@ -17,6 +17,8 @@ DWMWCP_DONOTROUND = 1
 DWMWCP_ROUND = 2
 
 VK_LBUTTON = 0x01
+VK_RBUTTON = 0x02
+SM_SWAPBUTTON = 23
 SW_MINIMIZE = 6
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
@@ -30,6 +32,8 @@ VALID_RESIZE_EDGES = frozenset({"n", "s", "e", "w", "ne", "nw", "se", "sw"})
 # BGR COLORREF (0x00BBGGRR)
 BORDER_COLOR_LIGHT = 0x00F7E0BA  # #bae0f7
 BORDER_COLOR_DARK = 0x006D4625   # #25466d
+
+_WIN32_APIS = None
 
 
 class _POINT(ctypes.Structure):
@@ -54,6 +58,69 @@ class _MONITORINFO(ctypes.Structure):
     ]
 
 
+def _get_win32_apis():
+    """懒加载并绑定 64 位安全的 Win32 user32 / dwmapi 函数签名。"""
+    global _WIN32_APIS
+    if sys.platform != "win32":
+        return None
+    if _WIN32_APIS is not None:
+        return _WIN32_APIS
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.IsWindow.restype = wintypes.BOOL
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = ctypes.c_long
+    user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+    user32.SetWindowLongW.restype = ctypes.c_long
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(_RECT)]
+    user32.GetWindowRect.restype = wintypes.BOOL
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(_POINT)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.restype = ctypes.c_int
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user32.MonitorFromWindow.restype = wintypes.HMONITOR
+    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFO)]
+    user32.GetMonitorInfoW.restype = wintypes.BOOL
+    if hasattr(user32, "GetDpiForWindow"):
+        user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+        user32.GetDpiForWindow.restype = wintypes.UINT
+
+    dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+    dwmapi.DwmSetWindowAttribute.argtypes = [
+        wintypes.HWND,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
+    dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+
+    _WIN32_APIS = (user32, dwmapi)
+    return _WIN32_APIS
+
+
+def _primary_mouse_vk(user32) -> int:
+    try:
+        return VK_RBUTTON if user32.GetSystemMetrics(SM_SWAPBUTTON) else VK_LBUTTON
+    except Exception:
+        return VK_LBUTTON
+
+
 class WindowFrameController:
     """管理无边框桌面窗口的 Win32/DWM 圆角、边框色、拖拽、8 向缩放与任务栏安全最大化。"""
 
@@ -62,6 +129,7 @@ class WindowFrameController:
         self._min_height = int(min_height)
         self._on_state_change = on_state_change
         self._window = None
+        self._hwnd: int | None = None
         self._lock = threading.Lock()
         self._maximized = False
         self._normal_rect: tuple[int, int, int, int] | None = None
@@ -76,6 +144,7 @@ class WindowFrameController:
     def attach(self, window) -> None:
         with self._lock:
             self._window = window
+            self._hwnd = None
 
     def _emit_state(self, maximized: bool) -> None:
         if self._on_state_change is None:
@@ -86,10 +155,19 @@ class WindowFrameController:
             pass
 
     def _get_hwnd(self) -> int | None:
-        if sys.platform != "win32":
+        apis = _get_win32_apis()
+        if apis is None:
             return None
+        user32, _ = apis
         with self._lock:
+            cached = self._hwnd
             window = self._window
+        if cached is not None:
+            try:
+                if user32.IsWindow(cached):
+                    return cached
+            except Exception:
+                pass
         if window is None:
             return None
         try:
@@ -105,34 +183,54 @@ class WindowFrameController:
                 value = int(handle.ToInt32())
             else:
                 value = int(handle)
-            return value if value > 0 else None
+            if value <= 0:
+                return None
+            if user32.IsWindow(value):
+                with self._lock:
+                    self._hwnd = value
+                return value
+            return None
         except Exception:
             return None
 
     def _get_dpi_scale(self, hwnd: int) -> float:
-        try:
-            dpi = ctypes.windll.user32.GetDpiForWindow(wintypes.HWND(hwnd))
-            return dpi / 96.0 if dpi else 1.0
-        except Exception:
+        apis = _get_win32_apis()
+        if apis is None:
             return 1.0
+        user32, _ = apis
+        try:
+            if hasattr(user32, "GetDpiForWindow"):
+                dpi = user32.GetDpiForWindow(hwnd)
+                return dpi / 96.0 if dpi else 1.0
+        except Exception:
+            pass
+        return 1.0
 
     def _get_window_rect(self, hwnd: int) -> tuple[int, int, int, int] | None:
+        apis = _get_win32_apis()
+        if apis is None:
+            return None
+        user32, _ = apis
         rect = _RECT()
         try:
-            if ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+            if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
                 return (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
         except Exception:
             pass
         return None
 
     def _get_work_area(self, hwnd: int) -> tuple[int, int, int, int] | None:
+        apis = _get_win32_apis()
+        if apis is None:
+            return None
+        user32, _ = apis
         try:
-            hmon = ctypes.windll.user32.MonitorFromWindow(wintypes.HWND(hwnd), MONITOR_DEFAULTTONEAREST)
+            hmon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
             if not hmon:
                 return None
             info = _MONITORINFO()
             info.cbSize = ctypes.sizeof(_MONITORINFO)
-            if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
                 work = info.rcWork
                 return (int(work.left), int(work.top), int(work.right - work.left), int(work.bottom - work.top))
         except Exception:
@@ -140,10 +238,14 @@ class WindowFrameController:
         return None
 
     def _set_dwm_attr(self, hwnd: int, attr: int, value: int) -> None:
+        apis = _get_win32_apis()
+        if apis is None:
+            return
+        _, dwmapi = apis
         try:
             c_val = ctypes.c_int(value)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                wintypes.HWND(hwnd),
+            dwmapi.DwmSetWindowAttribute(
+                hwnd,
                 wintypes.DWORD(attr),
                 ctypes.byref(c_val),
                 wintypes.DWORD(ctypes.sizeof(c_val)),
@@ -152,9 +254,13 @@ class WindowFrameController:
             pass
 
     def _set_window_pos(self, hwnd: int, x: int, y: int, w: int, h: int, flags: int) -> None:
+        apis = _get_win32_apis()
+        if apis is None:
+            return
+        user32, _ = apis
         try:
-            ctypes.windll.user32.SetWindowPos(
-                wintypes.HWND(hwnd),
+            user32.SetWindowPos(
+                hwnd,
                 None,
                 int(x),
                 int(y),
@@ -166,16 +272,21 @@ class WindowFrameController:
             pass
 
     def configure_native_frame(self, theme: str = "light") -> None:
+        apis = _get_win32_apis()
         hwnd = self._get_hwnd()
-        if hwnd is not None:
+        if apis is not None and hwnd is not None:
+            user32, _ = apis
             try:
-                user32 = ctypes.windll.user32
-                style = user32.GetWindowLongW(wintypes.HWND(hwnd), GWL_STYLE)
+                style = user32.GetWindowLongW(hwnd, GWL_STYLE)
                 desired = style | WS_MINIMIZEBOX | WS_SYSMENU
                 if desired != style:
-                    user32.SetWindowLongW(wintypes.HWND(hwnd), GWL_STYLE, desired)
+                    user32.SetWindowLongW(hwnd, GWL_STYLE, desired)
                     self._set_window_pos(
-                        hwnd, 0, 0, 0, 0,
+                        hwnd,
+                        0,
+                        0,
+                        0,
+                        0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
                     )
             except Exception:
@@ -206,10 +317,12 @@ class WindowFrameController:
                 return {"ok": True}
             except Exception:
                 pass
+        apis = _get_win32_apis()
         hwnd = self._get_hwnd()
-        if hwnd is not None:
+        if apis is not None and hwnd is not None:
+            user32, _ = apis
             try:
-                ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), SW_MINIMIZE)
+                user32.ShowWindow(hwnd, SW_MINIMIZE)
             except Exception:
                 pass
         return {"ok": True}
@@ -281,17 +394,19 @@ class WindowFrameController:
         return {"ok": True}
 
     def start_drag(self) -> dict:
+        apis = _get_win32_apis()
         hwnd = self._get_hwnd()
-        if hwnd is None:
+        if apis is None or hwnd is None:
             return {"ok": True}
+        user32, _ = apis
         with self._lock:
             if self._interaction_active:
                 return {"ok": True}
             self._interaction_active = True
 
         def _drag_loop():
-            user32 = ctypes.windll.user32
             try:
+                primary_vk = _primary_mouse_vk(user32)
                 start_pt = _POINT()
                 if not user32.GetCursorPos(ctypes.byref(start_pt)):
                     return
@@ -304,7 +419,7 @@ class WindowFrameController:
                 moved = False
                 last_x, last_y = wx, wy
 
-                while user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000:
+                while user32.GetAsyncKeyState(primary_vk) & 0x8000:
                     pt = _POINT()
                     if not user32.GetCursorPos(ctypes.byref(pt)):
                         break
@@ -357,17 +472,19 @@ class WindowFrameController:
         target_edge = str(edge or "").strip().lower()
         if target_edge not in VALID_RESIZE_EDGES:
             return {"ok": False, "error": f"无效的缩放方向: {edge}"}
+        apis = _get_win32_apis()
         hwnd = self._get_hwnd()
-        if hwnd is None:
+        if apis is None or hwnd is None:
             return {"ok": True}
+        user32, _ = apis
         with self._lock:
             if self._maximized or self._interaction_active:
                 return {"ok": True}
             self._interaction_active = True
 
         def _resize_loop():
-            user32 = ctypes.windll.user32
             try:
+                primary_vk = _primary_mouse_vk(user32)
                 start_pt = _POINT()
                 if not user32.GetCursorPos(ctypes.byref(start_pt)):
                     return
@@ -381,7 +498,7 @@ class WindowFrameController:
                 min_h = max(160, int(self._min_height * scale))
                 last_rect = rect
 
-                while user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000:
+                while user32.GetAsyncKeyState(primary_vk) & 0x8000:
                     pt = _POINT()
                     if not user32.GetCursorPos(ctypes.byref(pt)):
                         break
