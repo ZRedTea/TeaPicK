@@ -87,6 +87,7 @@ class TeaPicKController:
             min_width=960,
             min_height=640,
             on_state_change=lambda st: self._emit("teapick:window_state", st),
+            on_anim_change=lambda st: self._emit("teapick:window_anim", st),
         )
         self._reload_courses_locked()
 
@@ -115,6 +116,9 @@ class TeaPicKController:
 
     def window_set_theme(self, theme: str) -> dict:
         return self._frame.apply_theme(theme)
+
+    def on_window_restored(self) -> None:
+        self._frame.on_restored()
 
     def shutdown(self) -> None:
         """优雅停止任务、取消定时、解绑日志监听器。"""

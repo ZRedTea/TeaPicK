@@ -95,6 +95,33 @@ function applyTheme(theme) {
   }
 }
 
+let winAnimTimer = null;
+
+function setWindowAnim(phase) {
+  if (winAnimTimer !== null) {
+    clearTimeout(winAnimTimer);
+    winAnimTimer = null;
+  }
+  const root = document.documentElement;
+  if (!phase || phase === "idle") {
+    delete root.dataset.winAnim;
+    return;
+  }
+  if (root.dataset.winAnim === phase) {
+    delete root.dataset.winAnim;
+    void root.offsetWidth;
+  }
+  root.dataset.winAnim = phase;
+  if (phase === "max-pop" || phase === "restore-pop" || phase === "crt-on") {
+    winAnimTimer = setTimeout(() => {
+      if (root.dataset.winAnim === phase) {
+        delete root.dataset.winAnim;
+      }
+      winAnimTimer = null;
+    }, 260);
+  }
+}
+
 function syncWindowMaximized(isMax) {
   const maxed = !!isMax;
   document.documentElement.dataset.maximized = String(maxed);
@@ -645,14 +672,20 @@ function bindEvents() {
   $("navWorkbench").addEventListener("click", () => switchPage("workbench"));
   $("navSettings").addEventListener("click", () => switchPage("settings"));
 
-  $("winMinBtn").addEventListener("click", () => callApi("window_minimize"));
+  $("winMinBtn").addEventListener("click", () => {
+    setWindowAnim("crt-off");
+    callApi("window_minimize");
+  });
   $("winMaxBtn").addEventListener("click", async () => {
     const res = await callApi("window_toggle_maximize");
     if (res?.ok && typeof res.maximized === "boolean") {
       syncWindowMaximized(res.maximized);
     }
   });
-  $("winCloseBtn").addEventListener("click", () => callApi("window_close"));
+  $("winCloseBtn").addEventListener("click", () => {
+    setWindowAnim("crt-off");
+    callApi("window_close");
+  });
 
   const isInteractiveTopbarTarget = (target) =>
     !!target.closest("button, input, select, a, .nav-switch, .win-controls");
@@ -697,6 +730,11 @@ function bindEvents() {
   onEvent("teapick:window_state", (payload) => {
     if (payload && typeof payload.maximized === "boolean") {
       syncWindowMaximized(payload.maximized);
+    }
+  });
+  onEvent("teapick:window_anim", (payload) => {
+    if (payload && payload.phase) {
+      setWindowAnim(payload.phase);
     }
   });
 

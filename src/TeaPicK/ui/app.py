@@ -83,6 +83,7 @@ def run_gui(progress: StartupProgress | None = None) -> int:
 
     window.events.loaded += _on_loaded
     window.events.closing += _on_closing
+    window.events.restored += controller.on_window_restored
 
     webview_cache_dir = PathUtil.get_cache_dir() / "webview2"
     webview_cache_dir.mkdir(parents=True, exist_ok=True)

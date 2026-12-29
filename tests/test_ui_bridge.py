@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.3.1")
+        self.assertEqual(state["data"]["about"]["version"], "2.3.2")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")
@@ -355,6 +355,79 @@ class TestBridgeApi(unittest.TestCase):
             self.assertIsNotNone(apis)
             user32, _ = apis
             self.assertEqual(user32.MonitorFromWindow.restype, wintypes.HMONITOR)
+
+    def test_window_frame_easing_and_crt_animation_geometry(self):
+        from TeaPicK.ui.window_frame import (
+            compute_crt_off_frame,
+            compute_crt_on_frame,
+            ease_in_crt,
+            ease_out_back,
+            ease_out_cubic,
+            interpolate_rect,
+        )
+
+        self.assertEqual(ease_in_crt(0.0), 0.0)
+        self.assertEqual(ease_in_crt(1.0), 1.0)
+        self.assertEqual(ease_out_cubic(0.0), 0.0)
+        self.assertEqual(ease_out_cubic(1.0), 1.0)
+        self.assertGreater(ease_out_back(0.65, 1.35), 1.0)
+        self.assertAlmostEqual(ease_out_back(1.0, 1.35), 1.0, places=6)
+
+        orig = (100, 100, 1100, 700)  # 1000x600, center (600, 400)
+        (x0, y0, w0, h0), a0 = compute_crt_off_frame(orig, 0.0)
+        self.assertEqual((x0, y0, w0, h0, a0), (100, 100, 1000, 600, 255))
+
+        (xm, ym, wm, hm), am = compute_crt_off_frame(orig, 0.4)
+        self.assertEqual(wm, 1000)
+        self.assertLess(hm, 600)
+        self.assertAlmostEqual(ym + hm / 2.0, 400.0, delta=2.0)
+        self.assertEqual(am, 255)
+
+        (xe, ye, we, he), ae = compute_crt_off_frame(orig, 1.0)
+        self.assertLess(we, 100)
+        self.assertEqual(he, 2)
+        self.assertEqual(ae, 0)
+        self.assertAlmostEqual(xe + we / 2.0, 600.0, delta=2.0)
+        self.assertAlmostEqual(ye + he / 2.0, 400.0, delta=2.0)
+
+        (_, _, w_on0, h_on0), a_on0 = compute_crt_on_frame(orig, 0.0)
+        self.assertLess(w_on0, 1000)
+        self.assertEqual(h_on0, 4)
+        self.assertEqual(a_on0, 0)
+
+        (x_on1, y_on1, w_on1, h_on1), a_on1 = compute_crt_on_frame(orig, 1.0)
+        self.assertEqual((x_on1, y_on1, w_on1, h_on1, a_on1), (100, 100, 1000, 600, 255))
+
+        work = (0, 0, 1920, 1040)
+        rx, ry, rw, rh = interpolate_rect(
+            (200, 120, 1200, 720), work, 1.12, clamp_rect=work, min_w=960, min_h=640
+        )
+        self.assertGreaterEqual(rx, 0)
+        self.assertGreaterEqual(ry, 0)
+        self.assertLessEqual(rx + rw, 1920)
+        self.assertLessEqual(ry + rh, 1040)
+
+        _, _, mw, mh = interpolate_rect(
+            (200, 200, 300, 300), (200, 200, 310, 310), 0.5, min_w=960, min_h=640
+        )
+        self.assertGreaterEqual(mw, 960)
+        self.assertGreaterEqual(mh, 640)
+
+    def test_window_frame_layered_win32_bindings_and_restore_hook(self):
+        import sys
+        from ctypes import wintypes
+        from TeaPicK.ui.window_frame import _get_win32_apis
+
+        # No pending restore: should be a clean no-op
+        self.controller.on_window_restored()
+        self.assertTrue(self.api.window_set_theme("dark")["ok"])
+
+        if sys.platform == "win32":
+            apis = _get_win32_apis()
+            self.assertIsNotNone(apis)
+            user32, _ = apis
+            self.assertEqual(user32.IsIconic.restype, wintypes.BOOL)
+            self.assertEqual(user32.SetLayeredWindowAttributes.restype, wintypes.BOOL)
 
 
 if __name__ == "__main__":
