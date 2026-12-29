@@ -92,7 +92,7 @@ class TestBridgeApi(unittest.TestCase):
         self.assertTrue(state["ok"])
         self.assertEqual(state["data"]["websiteConfig"]["profile"], "2026")
         self.assertEqual(len(state["data"]["courses"]), 1)
-        self.assertEqual(state["data"]["about"]["version"], "2.2.1")
+        self.assertEqual(state["data"]["about"]["version"], "2.2.2")
         self.assertEqual(state["data"]["about"]["codename"], "Darjeeling")
 
         res = self.api.save_profile_id("3030")

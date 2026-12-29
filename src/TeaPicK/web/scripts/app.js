@@ -206,6 +206,10 @@ function switchPage(page) {
   $("navSettings").classList.toggle("active", !isWorkbench);
   $("pageWorkbench").classList.toggle("active", isWorkbench);
   $("pageSettings").classList.toggle("active", !isWorkbench);
+  $("pageWorkbench").inert = !isWorkbench;
+  $("pageSettings").inert = isWorkbench;
+  $("pageWorkbench").setAttribute("aria-hidden", String(!isWorkbench));
+  $("pageSettings").setAttribute("aria-hidden", String(isWorkbench));
   syncNavIndicator(true);
 }
 
@@ -953,6 +957,11 @@ async function init() {
   if (savedKeepBrowser !== null) {
     $("keepBrowserToggle").checked = savedKeepBrowser === "true";
   }
+
+  $("pageWorkbench").inert = false;
+  $("pageSettings").inert = true;
+  $("pageWorkbench").setAttribute("aria-hidden", "false");
+  $("pageSettings").setAttribute("aria-hidden", "true");
 
   renderAbout();
   if (d.taskProgress) {

@@ -273,7 +273,7 @@ body {
 }
 
 .pill-indicator.animated {
-  transition: transform 0.32s cubic-bezier(0.25, 1.12, 0.35, 1), width 0.32s cubic-bezier(0.25, 1.12, 0.35, 1);
+  transition: transform 0.36s cubic-bezier(0.25, 1.1, 0.35, 1), width 0.36s cubic-bezier(0.25, 1.1, 0.35, 1);
 }
 
 .nav-btn {
@@ -342,25 +342,45 @@ body {
 
 /* Main elevated card */
 .workspace-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
 }
 
 .page {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition:
+    opacity 0.3s ease,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.36s;
 }
 
-@keyframes page-fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+#pageWorkbench {
+  transform: translateX(-28px) scale(0.988);
+}
+
+#pageSettings {
+  transform: translateX(28px) scale(0.988);
 }
 
 .page.active {
-  display: flex;
-  animation: page-fade-in 0.18s ease-out;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0) scale(1);
+  transition:
+    opacity 0.32s ease,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
 }
 
 .main-card {
@@ -1302,10 +1322,16 @@ textarea.input {
   display: none;
 }
 
+@keyframes tab-pane-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .modal-tab-pane.active {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  animation: tab-pane-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pool-results {
