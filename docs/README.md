@@ -60,9 +60,11 @@ TeaPicK 是一款基于 Python 3.12+ 的双模式（PyWebView 桌面控制台 + 
 ## 核心特色
 
 ### 🪟 浅蓝清透桌面控制台（支持 CLI 回退）
-- 基于 PyWebView 的零构建双页面控制台（**抢课工作台** / **设置**），支持浅色天蓝与深色暗蓝主题、简体中文 / English 即时切换。
-- 左侧课程卡片配备**竖向状态灯光条**，右侧整合独立定时开抢栏、自定义小数步进器（支持中文小数点自动转换）与实时彩色日志终端。
-- Windows 下自动检测 **WebView2** 运行时并引导一键安装；传入 `--cli` 可切换纯命令行模式。
+- 基于 PyWebView 的零构建双页面控制台（**抢课工作台** / **设置**），支持浅色天蓝与深色暗蓝主题（色球圆形扩散切换）、简体中文 / English 即时切换与胶囊滑块过渡。
+- 采用**无边框一体化顶栏**（Win11 DWM 原生圆角与主题联动边框），支持 Win32 高帧率拖拽、8 向边缘缩放与不遮挡任务栏的工作区最大化。
+- 定制窗口与启动体验：最小化/关闭采用**老电视 CRT 垂向收束动画**（任务栏点回反向展开），最大化/还原采用**四边弹性动画**；启动配备 CLI 实时进度条、后台模块预加载与顶部通用任务进度横幅。
+- 内置暗化虚化小窗的**双语更新日志时间线**，并在版本更新后的首次启动自动弹出「本次更新内容」提醒。
+- 左侧课程卡片配备**竖向状态灯光条**，右侧整合独立定时开抢栏、自定义小数步进器（支持中文小数点自动转换）与实时彩色日志终端；Windows 下自动检测 **WebView2** 运行时并引导一键安装，传入 `--cli` 可切换纯命令行模式。
 
 ### 🔌 免手动配置 Cookie 的模拟登录
 - 支持 **Chrome / Edge** 两种浏览器，使用独立临时配置目录，不会干扰你日常正在使用的浏览器。
@@ -102,21 +104,21 @@ TeaPicK/
 │   ├── __init__.py               # 包版本与茶韵代号（2.4.0 Earl Grey）
 │   ├── application.py            # 双模式入口：默认启动 GUI，--cli 启动命令行
 │   ├── config/
-│   │   ├── config.toml           # 统一主配置（站点接口 + profileId + 日志策略）
+│   │   ├── config.toml           # 统一主配置（站点接口 + profileId + 日志策略 + UI 状态）
 │   │   └── courses.txt           # 一行一门课的纯文本选课清单
 │   ├── handlers/                 # Selenium 登录与驱动自动回退（LoginHandler.py）
 │   ├── managers/                 # 日志轮转/脱敏/订阅与轻量事件总线
 │   ├── models/                   # CourseModel 数据类与 SelectionTypes 状态枚举
 │   ├── modules/                  # 登录、课程匹配、多线程并发选课核心模块
-│   ├── ui/                       # 无边框 DWM 窗口、终端进度条、控制器与 BridgeApi
+│   ├── ui/                       # 无边框 DWM/CRT 窗体、禁缓存服务、终端进度条、控制器与 BridgeApi
 │   ├── utils/                    # 路径管理、TOML/TXT 配置工具、课程池解析器
-│   └── web/                      # 零构建前端资源（HTML / CSS / JS / i18n）
+│   └── web/                      # 零构建前端资源（HTML / CSS / JS / i18n / 更新日志）
 ├── tests/
 │   ├── test_p0_backend.py        # 核心并发、登录容错与日志测试
 │   ├── test_p1_backend.py        # 路径、配置迁移/解析、事件总线与回调测试
 │   ├── test_p2_backend.py        # 课程池解析、分组提交与会话探活测试
 │   ├── test_p3_backend.py        # 数据模型、日志轮转与版本一致性测试
-│   └── test_ui_bridge.py         # WebView2 引导、桥接 API 与批量导入测试
+│   └── test_ui_bridge.py         # WebView2 引导、窗体动效、禁缓存服务、桥接 API 与更新提醒测试
 ├── build.py                      # PyInstaller 打包脚本
 ├── pyproject.toml                # 项目元数据、依赖与 teapick 入口脚本
 ├── uv.lock                       # uv 锁定依赖文件
@@ -184,7 +186,10 @@ uv run python build.py
 - [x] 定时开抢倒计时与可视化课程池搜索添加
 - [x] 浅色/深色主题与中/英文界面切换
 - [x] 统一 `config.toml` + `courses.txt` 配置体系与批量粘贴导入
-- [ ] 选课窗口期真实选课 POST 端到端实机验证与 `2.0.x` 稳定性打磨
+- [x] 无边框 Win11 DWM 圆角顶栏、老电视 CRT 开关机与四边弹性窗口动效
+- [x] CLI 启动进度条、后台模块预加载与顶部通用任务进度横幅
+- [x] 内置双语更新日志时间线小窗与版本更新后首次启动提醒
+- [ ] 选课窗口期真实选课 POST 端到端实机验证与 `2.4.x` 稳定性打磨
 
 ---
 
@@ -208,7 +213,7 @@ uv run python build.py
 ## 文档导航与参与开发
 
 - **项目文档**：[工程规范与架构文档](PROJECT_SPEC.md) · [新版前端设计规范](FRONTEND_SPEC.md) · [English README](README_EN.md)
-- **本地验证**：提交改动前请先运行语法检查与全量单元测试（当前基线 **52/52 通过**）：
+- **本地验证**：提交改动前请先运行语法检查与全量单元测试（当前基线 **63/63 通过**）：
 
 ```powershell
 uv run python -m compileall -q src/TeaPicK tests

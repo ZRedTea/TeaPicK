@@ -60,9 +60,11 @@ A lightweight, clean, zero-hassle course selection assistant for university EAMS
 ## Core Features
 
 ### 🪟 Sky-Blue Desktop Console (with CLI Fallback)
-- Zero-build 2-page PyWebView interface (**Workbench** / **Settings**) with Light/Dark themes and instant Chinese/English switching.
-- Course cards with **vertical status light bars**, standalone scheduled start bar with countdown, custom decimal interval stepper (converts Chinese punctuation automatically), and a live color-coded log terminal.
-- Automatically checks and prompts to install **WebView2** on Windows; pass `--cli` to run in pure terminal mode.
+- Zero-build 2-page PyWebView interface (**Workbench** / **Settings**) with Light/Dark themes (circular orb ripple reveal), instant Chinese/English switching, and sliding pill indicators.
+- **Frameless integrated titlebar** with Win11 DWM rounded corners, theme-synced border color, Win32 high-refresh drag, 8-way edge resizing, and taskbar-safe maximize.
+- Custom window & startup experience: **CRT vertical collapse animation** for minimize/close (with reverse TV-on restore), **4-edge spring maximize/restore**, live CLI startup progress bar, background module preloading, and a reusable top task progress banner.
+- Built-in **bilingual Changelog timeline modal** over a dimmed, blurred backdrop, plus an automatic first-launch-after-update **What's New** popup.
+- Course cards with **vertical status light bars**, standalone scheduled start bar with countdown, custom decimal interval stepper (converts Chinese punctuation automatically), and a live color-coded log terminal; automatically checks and prompts to install **WebView2** on Windows (`--cli` for terminal mode).
 
 ### 🔌 Zero-Config Browser Sign-In
 - Supports **Chrome / Edge** using isolated temporary user profiles so your daily browser stays untouched.
@@ -102,21 +104,21 @@ TeaPicK/
 │   ├── __init__.py               # Package version & tea codename (2.4.0 Earl Grey)
 │   ├── application.py            # Dual-mode entrypoint: GUI by default, --cli for terminal
 │   ├── config/
-│   │   ├── config.toml           # Unified config (endpoints + profileId + log policy)
+│   │   ├── config.toml           # Unified config (endpoints + profileId + log policy + UI state)
 │   │   └── courses.txt           # Line-based plain-text course list
 │   ├── handlers/                 # Selenium login & 3-tier driver fallback (LoginHandler.py)
 │   ├── managers/                 # Log rotation, masking, listeners & event bus
 │   ├── models/                   # CourseModel dataclass & SelectionTypes enums
 │   ├── modules/                  # Login, course matching & concurrent selection modules
-│   ├── ui/                       # Frameless DWM window, CLI progress, controller & BridgeApi
+│   ├── ui/                       # Frameless DWM/CRT frame, no-cache server, CLI progress, controller & BridgeApi
 │   ├── utils/                    # PathUtil, TOML/TXT ConfigUtil & course pool parser
-│   └── web/                      # Zero-build frontend assets (HTML / CSS / JS / i18n)
+│   └── web/                      # Zero-build frontend assets (HTML / CSS / JS / i18n / changelog)
 ├── tests/
 │   ├── test_p0_backend.py        # Concurrency, login resilience & logging tests
 │   ├── test_p1_backend.py        # Paths, config migration/parsing, bus & callback tests
 │   ├── test_p2_backend.py        # Course pool parser, groupId & session probe tests
 │   ├── test_p3_backend.py        # Models, log rotation & version drift guard tests
-│   └── test_ui_bridge.py         # WebView2 bootstrap, bridge API & batch import tests
+│   └── test_ui_bridge.py         # WebView2 bootstrap, window motion, no-cache server, bridge API & update notice tests
 ├── build.py                      # PyInstaller packaging script
 ├── pyproject.toml                # Project metadata, dependencies & teapick entrypoint
 ├── uv.lock                       # uv lockfile
@@ -184,7 +186,10 @@ uv run python build.py
 - [x] Scheduled start countdown & visual course pool picker
 - [x] Light/Dark themes & Chinese/English UI switching
 - [x] Unified `config.toml` + `courses.txt` config & batch paste import
-- [ ] Live end-to-end POST verification during an open course selection window (`2.0.x` polish)
+- [x] Frameless Win11 DWM rounded titlebar, CRT minimize/close/restore & 4-edge spring maximize animations
+- [x] CLI startup progress bar, background module preloading & top task progress banner
+- [x] Built-in bilingual Changelog timeline modal & post-update What's New dialog
+- [ ] Live end-to-end POST verification during an open course selection window (`2.4.x` polish)
 
 ---
 
@@ -208,7 +213,7 @@ Optional build dependency (`build` extra):
 ## Documentation & Contributing
 
 - **Docs**: [Engineering Spec & Architecture](PROJECT_SPEC.md) · [Frontend Design Spec](FRONTEND_SPEC.md) · [简体中文 README](README.md)
-- **Local Checks**: Run syntax checks and the test suite before submitting changes (baseline: **52/52 passing**):
+- **Local Checks**: Run syntax checks and the test suite before submitting changes (baseline: **63/63 passing**):
 
 ```powershell
 uv run python -m compileall -q src/TeaPicK tests
